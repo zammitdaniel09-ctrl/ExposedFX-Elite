@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 RELAY = -1004367822325  # VIP RELAY GROUP
 VIP = -1003726286301  # IMPERIUM FX VIP
 MARKET_MAKERS = -1003786932333
+GROUP_5980 = -1005980569559  # owner's forum group, topics 2/4/6/8 (1 Dec 2026)
 WORKERS = {"MAIN": ("intake", "owner", "wholechat"), "ALT": ("relay",)}
 
 # Never written to (or read from, for 2530) by any route.
@@ -146,6 +147,11 @@ TABLE: Tuple[RouteSpec, ...] = (
     history("Owner VIP1364 To Partner28", (VIP, 1364), (MARKET_MAKERS, 28), last=20),
     history("Owner VIP10877 To Partner8", (VIP, 10877), (MARKET_MAKERS, 8), last=20),
     history("Owner VIP12161 To Partner24", (VIP, 12161), (MARKET_MAKERS, 24), last=20),
+    # 1 Dec 2026: the four VIP partner topics into group 5980569559, last 50 each, then live.
+    history("Owner VIP10877 To 5980 Topic2", (VIP, 10877), (GROUP_5980, 2), last=50),
+    history("Owner VIP1364 To 5980 Topic4", (VIP, 1364), (GROUP_5980, 4), last=50),
+    history("Owner VIP12161 To 5980 Topic6", (VIP, 12161), (GROUP_5980, 6), last=50),
+    history("Owner VIP12289 To 5980 Topic8", (VIP, 12289), (GROUP_5980, 8), last=50),
     # MAIN: whole-chat relay (its own module)
     RouteSpec("SamGtrades To Exposed VIP", "MAIN", "wholechat", -1004281603170, None, -1003743381585, None),
 )

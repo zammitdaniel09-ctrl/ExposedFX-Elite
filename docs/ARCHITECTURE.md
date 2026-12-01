@@ -76,10 +76,15 @@ replay audit apply automatically. **Remove a route:** delete its line.
 | engine intake | relay 8323 | VIP EXTRA PARTNER [ 5 ] (12289) (whole history, then live) | copy |
 | owner routes (`owner_routes.py`) | relay 7250 | VIP EXTRA PARTNER [ 4 ] (12161) | copy |
 | owner routes | VIP 1364 / 10877 / 12161 | ᴍᴀʀᴋᴇᴛ ᴍᴀᴋᴇʀꜱ 28 / 8 / 24 | copy |
+| owner routes | VIP 10877 / 1364 / 12161 / 12289 | group 5980569559 topics 2 / 4 / 6 / 8 (last 50, then live) | copy |
 | `samgtrades_relay.py` | Signals \| SamGtrades | Exposed \| VIP | house library format |
 
 Relay 7248 (Blackline B+SCALPING) still receives ALT's copies but feeds no VIP topic
 since 16 Nov 2026, when Market Slayers replaced it in 10877.
+
+Owner routes (`history(...)` lines) import their last N posts once, one route at a
+time in table order, while the routes already imported stay live; each route goes
+live as soon as its own import is done (`[OWNER BACKFILLS COMPLETE]` after the last).
 
 **Clear a topic and seed it with the last N posts (one time):** add the live route,
 then its name and N to `TOPIC_SEEDS` in `worker_fixed.py`. On the next start

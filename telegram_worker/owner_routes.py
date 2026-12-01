@@ -1,4 +1,7 @@
-"""Exact owner routes; sequential 50/20/20/20 bootstrap and durable live polling.
+"""Exact owner routes: a one-time import of the last N posts, then durable live polling.
+
+Imports run one at a time in table order, beside the routes already live, so a new
+route's import never holds up live posts on the others.
 
 Runs inside the already-authorized MAIN process; posts go through the delivery engine.
 No new Telegram session, whole-chat fallback, deletion, or credential changes.
@@ -310,6 +313,30 @@ async def live_cycle(worker, route, entry, state, path):
         )
 
 
+async def import_then_join(worker, jobs, state, path, join):
+    """One-time imports, one at a time in table order; each finished route joins the live loop.
+
+    A transient failure retries that import (later imports wait for it); a permanent
+    access or payment error stops only the failing route, as the owner instructed."""
+    for route, count in jobs:
+        key = policy.identity(route)
+        entry = state[key]
+        while True:
+            try:
+                await bootstrap_route(worker, route, count, entry, state, path)
+                join(route)
+                break
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                reason = policy.permanent_access_error(exc)
+                if reason and stop(worker, route, entry, state, path, reason):
+                    break
+                log.warning("[OWNER BACKFILL WAIT] contract=%s error=%s", key, type(exc).__name__)
+                await asyncio.sleep(15)
+    log.warning("[OWNER BACKFILLS COMPLETE] routes=%s", len(jobs))
+
+
 async def run_owner_requested_routes(worker):
     path = Path(worker.DATA_DIR) / STATE_FILE
     state = load_state(path)
@@ -320,45 +347,38 @@ async def run_owner_requested_routes(worker):
         await asyncio.sleep(0.25)
     else:
         raise RuntimeError("Owner routes waiting for production copy hardening")
-    active = []
+    routes, active, jobs = [], [], []
     for contract in TARGETS:
         matches = [r for r in worker.ROUTES if route_identity(r) == contract[:4]]
         if len(matches) != 1:
             log.error("[OWNER ROUTE MISSING] contract=%s matches=%s", contract[:4], len(matches))
             continue
         route = matches[0]
-        key = policy.identity(route)
-        entry = state.setdefault(key, {})
+        entry = state.setdefault(policy.identity(route), {})
         if policy.is_stopped(route) or entry.get("status") == "stopped":
             continue
-        # A transient failure holds this sequence; the 20-post jobs cannot
-        # overtake the first 50-post job. Permanent access/payment errors stop
-        # only the failing route under the owner's explicit instruction.
-        while True:
-            try:
-                await bootstrap_route(worker, route, contract[4], entry, state, path)
-                active.append(route)
-                break
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                reason = policy.permanent_access_error(exc)
-                if reason and stop(worker, route, entry, state, path, reason):
-                    break
-                log.warning("[OWNER BACKFILL WAIT] contract=%s error=%s", key, type(exc).__name__)
-                await asyncio.sleep(15)
-    log.warning(
-        "[OWNER REQUESTED LIVE READY] active_routes=%s SEQUENTIAL_BACKFILLS_COMPLETE=True EVENT_WAKE=True",
-        len(active),
-    )
+        routes.append(route)
+        if entry.get("status") == "done":
+            active.append(route)
+        else:
+            jobs.append((route, contract[4]))
     # Speed (owner request 3 Nov 2026): a NewMessage in a route's exact source
     # topic wakes that route at once; a full sweep every LIVE_POLL_SECONDS
     # remains the backstop for any missed update.
     wake = asyncio.Event()
     pending = set()
     by_source = {}
+
+    def join(route):
+        active.append(route)
+        by_source.setdefault(int(route["source_chat"]), []).append(route)
+        wake.set()
+
     for route in active:
         by_source.setdefault(int(route["source_chat"]), []).append(route)
+    log.warning(
+        "[OWNER REQUESTED LIVE READY] active_routes=%s importing=%s EVENT_WAKE=True", len(active), len(jobs)
+    )
 
     async def on_new(event):
         topic = topic_id(event.message)
@@ -369,12 +389,16 @@ async def run_owner_requested_routes(worker):
 
     add_handler = getattr(worker.client, "add_event_handler", None)
     handler = None
-    if active and add_handler:
-        handler = (on_new, events.NewMessage(chats=list(by_source)))
+    if routes and add_handler:
+        handler = (on_new, events.NewMessage(chats=sorted({int(r["source_chat"]) for r in routes})))
         add_handler(*handler)
+    importer = None
+    if jobs:
+        importer = asyncio.ensure_future(import_then_join(worker, jobs, state, path, join))
+        importer.add_done_callback(lambda _: wake.set())
     try:
         last_full = 0.0
-        while active:
+        while active or (importer is not None and not importer.done()):
             full = not pending or time.monotonic() - last_full >= LIVE_POLL_SECONDS
             due = [r for r in active if full or policy.identity(r) in pending]
             if full:
@@ -411,5 +435,7 @@ async def run_owner_requested_routes(worker):
                 pass
     finally:
         # A restarted task must not stack a second handler on the shared client.
+        if importer is not None:
+            importer.cancel()
         if handler:
             worker.client.remove_event_handler(*handler)

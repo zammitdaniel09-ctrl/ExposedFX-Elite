@@ -48,6 +48,10 @@ class TableTests(unittest.TestCase):
                 (VIP, 1364, route_table.MARKET_MAKERS, 28, 20),
                 (VIP, 10877, route_table.MARKET_MAKERS, 8, 20),
                 (VIP, 12161, route_table.MARKET_MAKERS, 24, 20),
+                (VIP, 10877, route_table.GROUP_5980, 2, 50),
+                (VIP, 1364, route_table.GROUP_5980, 4, 50),
+                (VIP, 12161, route_table.GROUP_5980, 6, 50),
+                (VIP, 12289, route_table.GROUP_5980, 8, 50),
             ),
         )
 
@@ -64,6 +68,10 @@ class TableTests(unittest.TestCase):
                         "Owner VIP1364 To Partner28",
                         "Owner VIP10877 To Partner8",
                         "Owner VIP12161 To Partner24",
+                        "Owner VIP10877 To 5980 Topic2",
+                        "Owner VIP1364 To 5980 Topic4",
+                        "Owner VIP12161 To 5980 Topic6",
+                        "Owner VIP12289 To 5980 Topic8",
                     ],
                 )
             with patch.dict(os.environ, {"DISABLE_PROVIDER_ROUTES": "1"}):
@@ -82,7 +90,7 @@ class TableTests(unittest.TestCase):
 
     def test_side_routes_and_lookup(self):
         self.assertEqual(route_table.one("SamGtrades To Exposed VIP").source_chat, -1004281603170)
-        self.assertEqual(len(route_table.routes("MAIN")), 8)
+        self.assertEqual(len(route_table.routes("MAIN")), 12)
         starts = [
             r["name"] for r in route_table.routes("MAIN") + route_table.routes("ALT") if r.get("from_start")
         ]

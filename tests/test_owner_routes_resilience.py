@@ -182,7 +182,7 @@ class OwnerRouteTests(Base):
         self.assertEqual((self.worker.sent, self.entry["last_source_id"]), ([], 100))
 
     async def test_live_loop_clears_strikes_on_success_and_removes_its_handler(self):
-        routes = [dict(zip(KEYS, c[:4]), name=str(i)) for i, c in enumerate(owner.TARGETS)]
+        routes = [dict(zip(KEYS, c[:4]), name=str(i)) for i, c in enumerate(owner.TARGETS[:4])]
         self.worker.ROUTES = routes
         owner.save_state(
             self.file, {policy.identity(r): {"status": "done", "last_source_id": 0} for r in routes}

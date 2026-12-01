@@ -138,9 +138,12 @@ class OwnerTests(unittest.IsolatedAsyncioTestCase):
             for index, route in enumerate(self.worker.ROUTES):
                 entry = state.setdefault(policy.identity(route), {})
                 await self.bootstrap(index, entry, state)
-        self.assertEqual([t for t, _ in self.worker.sent], [12161] * 50 + [28] * 20 + [8] * 20 + [24] * 20)
-        self.assertEqual([e["status"] for e in state.values()], ["done"] * 4)
-        for e, n in zip(state.values(), (50, 20, 20, 20)):
+        group_5980 = [2] * 50 + [4] * 50 + [6] * 50 + [8] * 50
+        self.assertEqual(
+            [t for t, _ in self.worker.sent], [12161] * 50 + [28] * 20 + [8] * 20 + [24] * 20 + group_5980
+        )
+        self.assertEqual([e["status"] for e in state.values()], ["done"] * 8)
+        for e, n in zip(state.values(), (50, 20, 20, 20, 50, 50, 50, 50)):
             self.assertEqual(e["sent"], n)
             self.assertEqual(e["verified_destination_messages"], n)
         before = list(self.worker.sent)
@@ -227,9 +230,31 @@ class OwnerTests(unittest.IsolatedAsyncioTestCase):
         ):
             with self.assertRaises(asyncio.CancelledError):
                 await owner.run_owner_requested_routes(self.worker)
-        self.assertEqual([t for t, _ in self.worker.sent], [28] * 20 + [8] * 20 + [24] * 20)
+        self.assertEqual(
+            [t for t, _ in self.worker.sent],
+            [28] * 20 + [8] * 20 + [24] * 20 + [2] * 50 + [4] * 50 + [6] * 50 + [8] * 50,
+        )
         self.assertTrue(policy.is_stopped(self.worker.ROUTES[0]))
         self.assertEqual(reached, [28])
+
+    async def test_an_import_in_progress_never_holds_up_the_live_routes(self):
+        first, rest = self.worker.ROUTES[0], self.worker.ROUTES[1:]
+        state = {policy.identity(first): {"status": "done", "last_source_id": 0}}
+        owner.save_state(self.path / owner.STATE_FILE, state)
+        stuck, reached = asyncio.Event(), []
+
+        async def slow_import(worker, route, count, entry, state, path):
+            await stuck.wait()  # e.g. 200 old posts still copying
+
+        async def end_live(worker, route, entry, state, path):
+            reached.append(route["dest_topic"])
+            raise asyncio.CancelledError
+
+        with patch.object(owner, "bootstrap_route", slow_import), patch.object(owner, "live_cycle", end_live):
+            with self.assertRaises(asyncio.CancelledError):
+                await owner.run_owner_requested_routes(self.worker)
+        self.assertEqual(reached, [first["dest_topic"]])
+        self.assertTrue(rest)
 
 
 class PolicyTests(unittest.TestCase):

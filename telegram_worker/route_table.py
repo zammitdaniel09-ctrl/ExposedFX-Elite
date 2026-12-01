@@ -35,7 +35,17 @@ MARKET_MAKERS = -1003786932333
 WORKERS = {"MAIN": ("intake", "owner", "wholechat"), "ALT": ("relay",)}
 
 # Never written to (or read from, for 2530) by any route.
-RETIRED_DESTINATIONS = {(VIP, 1), (VIP, 5), (RELAY, 2530), (-1003885074241, 4663), (-1003885074241, 4665)}
+# VIP 7, 9 and 11 were deleted in Telegram; posts sent to a deleted topic land in General (1 Dec 2026).
+RETIRED_DESTINATIONS = {
+    (VIP, 1),
+    (VIP, 5),
+    (VIP, 7),
+    (VIP, 9),
+    (VIP, 11),
+    (RELAY, 2530),
+    (-1003885074241, 4663),
+    (-1003885074241, 4665),
+}
 RETIRED_SOURCES = {(RELAY, 2530)}
 RELAY_7250_ONLY_DESTINATION = (VIP, 12161)
 
@@ -126,10 +136,7 @@ TABLE: Tuple[RouteSpec, ...] = (
     relay("NewAccount Topic5247 To Relay7250", (-1004349952583, 5247), 7250),  # Blackline B+XAU
     relay("NewAccount Topic5830 To Relay8323", (-1004349952583, 5830), 8323, from_start=True),  # Blackline
     # MAIN: live copies (relay topics and Market Slayers -> VIP)
-    live("Private Live 3838973021 To 9", (-1003838973021, None), (VIP, 9), loop_guard=(VIP,)),
-    live("VIP RELAY Topic106 To VIP11", (RELAY, 106), (VIP, 11)),
     live("VIP RELAY Topic2 To VIP1364", (RELAY, 2), (VIP, 1364)),
-    live("Relay508 To VIP7", (RELAY, 508), (VIP, 7)),  # restyled in the Imperium VIP format
     # VIP EXTRA PARTNER 1. 16 Nov 2026: Market Slayers replaced relay 7248 here; the topic
     # was cleared and seeded with the last 50 posts once (worker_fixed.TOPIC_SEEDS).
     live("Private Live 3838973021 To 10877", (-1003838973021, None), (VIP, 10877), loop_guard=(VIP,)),

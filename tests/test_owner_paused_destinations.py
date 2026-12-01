@@ -55,7 +55,7 @@ class PausedDestinationTests(unittest.TestCase):
         ):
             self.assertTrue(policy.blocked_write(request), request)
         for request in (
-            SendMessageRequest(VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=9)),
+            SendMessageRequest(VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=1364)),
             ForwardMessagesRequest(HUB, [1], VIP, top_msg_id=1364),
             DeleteMessagesRequest([1]),
             GetMessagesRequest(HUB, [1]),
@@ -99,6 +99,29 @@ class PausedDestinationTests(unittest.TestCase):
         topic_routes = {r.get("dest_topic") for r in ROUTES if int(r["dest_chat"]) == -1003726286301}
         self.assertTrue(topic_routes and None not in topic_routes, "VIP topic routes stay")
 
+    def test_deleted_vip_topics_7_9_11_are_refused_as_they_land_in_general(self):
+        from telegram_worker import route_table
+        from telethon.tl.functions.messages import SendMultiMediaRequest
+
+        for topic in (7, 9, 11):
+            for request in (
+                SendMessageRequest(VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=topic)),
+                SendMessageRequest(
+                    VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=500, top_msg_id=topic)
+                ),
+                SendMultiMediaRequest(VIP, [], reply_to=InputReplyToMessage(reply_to_msg_id=topic)),
+                ForwardMessagesRequest(HUB, [1], VIP, top_msg_id=topic),
+            ):
+                self.assertTrue(policy.blocked_write(request), (topic, request))
+            self.assertIn((route_table.VIP, topic), route_table.RETIRED_DESTINATIONS)
+        self.assertFalse(
+            [r for r in ROUTES if (r["dest_chat"], r["dest_topic"]) in policy.DELETED_DEST_TOPICS]
+        )
+        for topic in (1364, 10877, 12161, 12289):
+            request = SendMessageRequest(VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=topic))
+            self.assertFalse(policy.blocked_write(request), topic)
+        self.assertFalse(policy.blocked_write(EditMessageRequest(VIP, 7, message="x")), "edits are not posts")
+
     def test_guard_refuses_before_reaching_telegram(self):
         client = FakeClient()
         policy.install_send_guard(client)
@@ -107,7 +130,7 @@ class PausedDestinationTests(unittest.TestCase):
             asyncio.run(client._call(None, SendMessageRequest(HUB, "x")))
         with self.assertRaises(ChatWriteForbiddenError):
             asyncio.run(client._call(None, [SendMessageRequest(VIP, "x"), SendMessageRequest(PARTNER, "y")]))
-        into_topic = SendMessageRequest(VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=9))
+        into_topic = SendMessageRequest(VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=1364))
         self.assertEqual(asyncio.run(client._call(None, into_topic)), "ok")
         with self.assertRaises(ChatWriteForbiddenError):
             asyncio.run(client._call(None, SendMessageRequest(VIP, "x")))  # VIP General

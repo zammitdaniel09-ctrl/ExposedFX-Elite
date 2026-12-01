@@ -87,10 +87,10 @@ class SeedTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(gate.is_set(), "the gate always opens")
         return result
 
-    def test_the_route_replaces_relay_7248_and_keeps_topic_9(self):
+    def test_the_route_replaces_relay_7248(self):
         names = {r["name"]: r for r in route_table.routes("MAIN", "intake")}
         self.assertNotIn("Relay7248 To VIP10877", names)
-        self.assertIn("Private Live 3838973021 To 9", names)
+        self.assertNotIn("Private Live 3838973021 To 9", names, "VIP topic 9 was deleted (1 Dec 2026)")
         self.assertEqual((ROUTE["source_chat"], ROUTE["source_topic"]), (SOURCE, None))
         self.assertEqual((ROUTE["dest_chat"], ROUTE["dest_topic"]), (VIP, TOPIC))
         self.assertEqual(ROUTE["loop_guard_peers"], [VIP])
@@ -267,7 +267,7 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
             SEED_GATES={ROUTE["name"]: gate},
             fast_vip_deliver_route=fast_vip_deliver_route,
         )
-        topic9 = route_table.one("Private Live 3838973021 To 9").as_dict()
+        topic9 = {**ROUTE, "name": "Private Live 3838973021 To 9", "dest_topic": 9}  # another route
         self.assertTrue(await ns["intake_deliver"](topic9, [post(1)], "live"))
         held = asyncio.create_task(ns["intake_deliver"](ROUTE, [post(1)], "live"))
         await asyncio.sleep(0)

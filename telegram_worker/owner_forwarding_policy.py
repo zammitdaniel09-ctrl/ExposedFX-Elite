@@ -49,6 +49,9 @@ WRITE_REQUESTS = frozenset(
     }
 )
 STOPPED_DEST_TOPICS = frozenset({(-1003885074241, 4660)})
+# VIP topics 7, 9 and 11 no longer exist in Telegram: a post sent there lands in VIP General
+# (found 1 Dec 2026). Their routes were removed; the send guard refuses new posts into them.
+DELETED_DEST_TOPICS = frozenset({(-1003726286301, 7), (-1003726286301, 9), (-1003726286301, 11)})
 REOPENED_7250_DESTINATION = (-1003726286301, 12161)
 _RUNTIME = None
 _PATH = None
@@ -163,11 +166,18 @@ STOPPED_GENERAL_CHATS = frozenset({-1003786932333, -1003726286301})
 NEW_POST_REQUESTS = WRITE_REQUESTS - {"EditMessageRequest"}
 
 
-def _into_general(request):
-    if getattr(request, "top_msg_id", None):
-        return False
+def _topic(request):
+    """Forum topic a new post or forward goes to (None = General)."""
     reply = getattr(request, "reply_to", None)
-    return not (getattr(reply, "top_msg_id", None) or getattr(reply, "reply_to_msg_id", None))
+    return (
+        getattr(request, "top_msg_id", None)
+        or getattr(reply, "top_msg_id", None)
+        or getattr(reply, "reply_to_msg_id", None)
+    )
+
+
+def _into_general(request):
+    return not _topic(request)
 
 
 def blocked_write(request):
@@ -184,7 +194,11 @@ def blocked_write(request):
         return False
     if chat in STOPPED_DEST_CHATS:
         return True
-    return chat in STOPPED_GENERAL_CHATS and name in NEW_POST_REQUESTS and _into_general(request)
+    if name not in NEW_POST_REQUESTS:
+        return False
+    if chat in STOPPED_GENERAL_CHATS and _into_general(request):
+        return True
+    return (chat, int(_topic(request) or 0)) in STOPPED_DEST_TOPICS | DELETED_DEST_TOPICS
 
 
 def install_send_guard(client, logger=None):

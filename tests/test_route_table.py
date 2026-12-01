@@ -82,7 +82,7 @@ class TableTests(unittest.TestCase):
 
     def test_side_routes_and_lookup(self):
         self.assertEqual(route_table.one("SamGtrades To Exposed VIP").source_chat, -1004281603170)
-        self.assertEqual(len(route_table.routes("MAIN")), 11)
+        self.assertEqual(len(route_table.routes("MAIN")), 8)
         starts = [
             r["name"] for r in route_table.routes("MAIN") + route_table.routes("ALT") if r.get("from_start")
         ]

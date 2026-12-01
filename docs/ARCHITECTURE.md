@@ -71,10 +71,7 @@ replay audit apply automatically. **Remove a route:** delete its line.
 ### MAIN routes
 | Path | Source | Destination | Format |
 |---|---|---|---|
-| engine intake | Market Slayers VIP | IMPERIUM FX VIP · ᴍᴀʀᴋᴇᴛ ꜱʟᴀʏᴇʀꜱ ᴠɪᴘ (9) | copy |
-| engine intake | relay 106 AKX | VIP 11 | copy |
 | engine intake | relay 2 | VIP Extra Partner 2 (1364) | copy |
-| engine intake | relay 508 XAU Exclusive Room | VIP 7 | Imperium VIP format |
 | engine intake | Market Slayers VIP | VIP EXTRA PARTNER 1 (10877) (cleared, last 50, then live) | copy |
 | engine intake | relay 8323 | VIP EXTRA PARTNER [ 5 ] (12289) (whole history, then live) | copy |
 | owner routes (`owner_routes.py`) | relay 7250 | VIP EXTRA PARTNER [ 4 ] (12161) | copy |
@@ -183,6 +180,9 @@ intake. The one interception left is the owner send guard on
 `client._call`, the last line of defence for stopped chats. It also refuses any new
 post or forward with no topic (General) into IMPERIUM FX VIP and Market Makers
 (`STOPPED_GENERAL_CHATS`); (VIP, 1) is a retired destination in the route table.
+VIP topics 7, 9 and 11 were deleted in Telegram, and a post sent to a deleted topic
+lands in General, so their routes were removed on 1 Dec 2026 and the guard refuses
+new posts into them (`STOPPED_DEST_TOPICS`).
 
 ## Monitoring
 

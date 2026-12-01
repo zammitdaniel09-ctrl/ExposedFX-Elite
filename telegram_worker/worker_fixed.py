@@ -925,7 +925,7 @@ async def clear_general_topic_once():
 GENERAL_CLEANUPS = (
     {
         "chat": -1003726286301,
-        "known_topic": (10877, 9, 1364),
+        "known_topic": (10877, 1364, 12161),
         "state_filename": "general_topic1_vip_delete_20261201_v1.json",
     },
     {

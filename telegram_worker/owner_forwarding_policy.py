@@ -156,10 +156,10 @@ def stop_route(route, reason, logger=None):
         )
 
 
-# Forum groups whose General topic the owner stopped (19 Nov 2026: Market Makers).
-# A new post or forward with no topic is refused there; posts into its other
-# topics, and edits, still go through.
-STOPPED_GENERAL_CHATS = frozenset({-1003786932333})
+# Forum groups whose General topic the owner stopped (19 Nov 2026: Market Makers;
+# 1 Dec 2026: IMPERIUM FX VIP). A new post or forward with no topic is refused
+# there; posts into its other topics, and edits, still go through.
+STOPPED_GENERAL_CHATS = frozenset({-1003786932333, -1003726286301})
 NEW_POST_REQUESTS = WRITE_REQUESTS - {"EditMessageRequest"}
 
 

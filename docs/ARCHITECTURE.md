@@ -180,7 +180,9 @@ poller re-checks the newest Relay508 posts every 30 s for missed edit events.
 **No monkeypatching.** Startup is explicit in `worker_fixed.main()`: engine,
 owner routes, SamGtrades relay, health monitor, replay audit,
 intake. The one interception left is the owner send guard on
-`client._call`, the last line of defence for stopped chats.
+`client._call`, the last line of defence for stopped chats. It also refuses any new
+post or forward with no topic (General) into IMPERIUM FX VIP and Market Makers
+(`STOPPED_GENERAL_CHATS`); (VIP, 1) is a retired destination in the route table.
 
 ## Monitoring
 

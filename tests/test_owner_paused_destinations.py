@@ -20,7 +20,7 @@ from telethon.tl.functions.messages import (
     ForwardMessagesRequest,
     SendMessageRequest,
 )
-from telethon.tl.types import InputPeerChannel
+from telethon.tl.types import InputPeerChannel, InputReplyToMessage
 
 HUB, PARTNER, VIP = (
     InputPeerChannel(3918958200, 0),
@@ -55,8 +55,8 @@ class PausedDestinationTests(unittest.TestCase):
         ):
             self.assertTrue(policy.blocked_write(request), request)
         for request in (
-            SendMessageRequest(VIP, "x"),
-            ForwardMessagesRequest(HUB, [1], VIP),
+            SendMessageRequest(VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=9)),
+            ForwardMessagesRequest(HUB, [1], VIP, top_msg_id=1364),
             DeleteMessagesRequest([1]),
             GetMessagesRequest(HUB, [1]),
         ):
@@ -87,6 +87,18 @@ class PausedDestinationTests(unittest.TestCase):
             self.assertFalse(policy.blocked_write(request), request)
         self.assertTrue(any(int(r["dest_chat"]) == -1003786932333 for r in ROUTES), "topic routes stay")
 
+    def test_vip_general_is_stopped_for_good_but_its_topics_are_not(self):
+        from telegram_worker import route_table
+
+        for request in (SendMessageRequest(VIP, "x"), ForwardMessagesRequest(HUB, [1], VIP)):
+            self.assertTrue(policy.blocked_write(request), request)
+        self.assertIn((route_table.VIP, 1), route_table.RETIRED_DESTINATIONS)
+        self.assertFalse([r for r in ROUTES if (r["dest_chat"], r.get("dest_topic")) == (-1003726286301, 1)])
+        with self.assertRaises(ValueError):
+            route_table.validate((route_table.live("x", (route_table.RELAY, 2), (route_table.VIP, 1)),))
+        topic_routes = {r.get("dest_topic") for r in ROUTES if int(r["dest_chat"]) == -1003726286301}
+        self.assertTrue(topic_routes and None not in topic_routes, "VIP topic routes stay")
+
     def test_guard_refuses_before_reaching_telegram(self):
         client = FakeClient()
         policy.install_send_guard(client)
@@ -95,7 +107,10 @@ class PausedDestinationTests(unittest.TestCase):
             asyncio.run(client._call(None, SendMessageRequest(HUB, "x")))
         with self.assertRaises(ChatWriteForbiddenError):
             asyncio.run(client._call(None, [SendMessageRequest(VIP, "x"), SendMessageRequest(PARTNER, "y")]))
-        self.assertEqual(asyncio.run(client._call(None, SendMessageRequest(VIP, "x"))), "ok")
+        into_topic = SendMessageRequest(VIP, "x", reply_to=InputReplyToMessage(reply_to_msg_id=9))
+        self.assertEqual(asyncio.run(client._call(None, into_topic)), "ok")
+        with self.assertRaises(ChatWriteForbiddenError):
+            asyncio.run(client._call(None, SendMessageRequest(VIP, "x")))  # VIP General
         self.assertEqual(len(client.sent), 1)
         self.assertEqual(
             policy.permanent_access_error(ChatWriteForbiddenError(request=None)), "ChatWriteForbiddenError"

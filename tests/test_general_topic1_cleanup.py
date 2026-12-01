@@ -168,6 +168,8 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"chat": -1003786932333', source)
         self.assertIn('"known_topic": (8, 24, 28)', source)
         self.assertIn('"state_filename": "general_topic1_market_makers_delete_20261119_v1.json"', source)
+        self.assertIn('"state_filename": "general_topic1_vip_delete_20261201_v1.json"', source)
+        self.assertIn('"known_topic": (10877, 9, 1364)', source)
 
 
 class MarketMakersTests(unittest.IsolatedAsyncioTestCase):

@@ -919,10 +919,15 @@ async def clear_general_topic_once():
 
 
 # One-time General cleanups, each runs once (state file on the volume).
-# VIP: 16 Nov 2026 (done). Market Makers: 19 Nov 2026; the safety check reads
-# topics 8, 24 and 28 (topic 8 alone returned no posts on the first try).
+# VIP: 16 Nov 2026 (done) and again 1 Dec 2026, when VIP General was also stopped
+# for good. Market Makers: 19 Nov 2026; the safety check reads topics 8, 24 and 28
+# (topic 8 alone returned no posts on the first try).
 GENERAL_CLEANUPS = (
-    {},
+    {
+        "chat": -1003726286301,
+        "known_topic": (10877, 9, 1364),
+        "state_filename": "general_topic1_vip_delete_20261201_v1.json",
+    },
     {
         "chat": -1003786932333,
         "known_topic": (8, 24, 28),

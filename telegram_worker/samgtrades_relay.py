@@ -12,7 +12,13 @@ Owner-requested behavior:
 - catch up (4 Nov 2026): live delivery is push only, so a post made while the
   worker was down (every deploy, any disconnect) or whose live send failed is
   read back from a durable checkpoint every CATCHUP_SECONDS and sent, unless
-  it is older than STALE_SECONDS (reported, like the main intake).
+  it is older than STALE_SECONDS (reported, like the main intake);
+- signal photo (11 Dec 2026): a new SamGtrades signal goes out as ONE photo, the
+  clean blue/white Exposed chart of the order (vip_signal_chart, candles from
+  TradingView's public socket via tv_candles), with the house text as its
+  caption. Fetch and render share a CHART_TIMEOUT_SECONDS budget; on any failure
+  the signal is sent as text exactly as before. Either way the source id maps to
+  the one destination message, so TP/SL replies thread under it.
 
 This relay intentionally lives outside ROUTES because the main route engine is
 forum-topic oriented and assumes integer destination topic IDs in several
@@ -20,6 +26,7 @@ places. A whole-chat destination has no topic ID.
 """
 
 import asyncio
+import importlib
 import json
 import logging
 import time
@@ -29,7 +36,7 @@ from telethon.errors import ChannelPrivateError
 from telethon import events
 from telethon.errors import FloodWaitError, MessageNotModifiedError
 
-from telegram_worker import route_table
+from telegram_worker import route_table, tv_candles
 from telegram_worker.samgtrades_house_formatter import (
     format_samgtrades_text,
     parse_samgtrades_signal,
@@ -64,6 +71,12 @@ NEW_HANDLER_ATTR = "WHOLECHAT_4281603170_NEW_HANDLER"
 ALBUM_HANDLER_ATTR = "WHOLECHAT_4281603170_ALBUM_HANDLER"
 CATCHUP_TASK_ATTR = "WHOLECHAT_4281603170_CATCHUP_TASK"
 ALBUM_SWEEP_TASK_ATTR = "WHOLECHAT_4281603170_ALBUM_SWEEP_TASK"
+
+CHART_SYMBOL = "XAUUSD"  # SamGtrades signals are gold only (parse_samgtrades_signal requires XAUUSD)
+CHART_TIMEOUT_SECONDS = 20.0  # candles + render; past this the signal goes out as text
+CAPTION_LIMIT = 1024  # Telegram's caption length (UTF-16 units) for a non-premium sender
+CHART_MODULE = "telegram_worker.vip_signal_chart"
+CHART_WARM_TASK_ATTR = "WHOLECHAT_4281603170_CHART_WARM_TASK"
 
 # Source signal texts seen by this process, so a TP/SL reply can recover its
 # signal's RR without a Telegram round-trip.
@@ -306,8 +319,110 @@ async def _resolve_parent_signal_text(client, message, logger, max_hops=4):
     return None
 
 
+def _chart_rr_labels(parsed):
+    """The signal's own RR as posted (1R, 2.5R, 6.39R) for the chart's TP labels."""
+    labels = []
+    for rr in parsed.get("rrs") or []:
+        if rr is None:
+            labels.append(None)
+            continue
+        text = f"{float(rr):.2f}".rstrip("0").rstrip(".")
+        labels.append(text + "R")
+    return labels
+
+
+async def _signal_chart_png(parsed):
+    """Fetch closed candles and draw the signal chart; returns PNG bytes. Any error propagates."""
+    bars = await tv_candles.fetch_bars(CHART_SYMBOL)
+    chart = importlib.import_module(CHART_MODULE)  # matplotlib loads here, never at worker import
+    result = await asyncio.to_thread(
+        chart.render_signal,
+        CHART_SYMBOL,
+        parsed["direction"],
+        parsed["entry_a"],
+        parsed["sl"],
+        parsed["tps"],
+        bars,
+        order=parsed["kind"],
+        rr_labels=_chart_rr_labels(parsed),
+    )
+    return result["png"]
+
+
+async def _send_signal_photo(client, message, parsed, text, entities, reply_to, data_dir, logger):
+    """The signal as one chart photo with the house text as caption. None means: send it as text."""
+    source_id = getattr(message, "id", None)
+    if len(text.encode("utf-16-le")) // 2 > CAPTION_LIMIT:
+        logger.warning(
+            "[WHOLECHAT CHART FALLBACK] source_msg=%s stage=caption reason=too_long SENT_AS_TEXT=True",
+            source_id,
+        )
+        return None
+    started = time.monotonic()
+    try:
+        png = await asyncio.wait_for(_signal_chart_png(parsed), CHART_TIMEOUT_SECONDS)
+    except Exception as exc:  # timeout, no candles, render error, matplotlib missing: text instead
+        logger.warning(
+            "[WHOLECHAT CHART FALLBACK] source_msg=%s stage=render %s: %s SENT_AS_TEXT=True",
+            source_id,
+            type(exc).__name__,
+            exc,
+        )
+        return None
+
+    cache_dir = data_dir / "wholechat_media_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / f"signal_{SOURCE_CHAT}_{source_id}.png"
+    try:
+        path.write_bytes(png)
+        sent = await _with_floodwait(
+            lambda: client.send_file(
+                DEST_CHAT,
+                str(path),
+                caption=text,
+                formatting_entities=entities,
+                parse_mode=None,
+                reply_to=reply_to,
+            ),
+            logger,
+            "signal-photo:" + str(source_id),
+        )
+    except Exception as exc:
+        logger.warning(
+            "[WHOLECHAT CHART FALLBACK] source_msg=%s stage=send %s: %s SENT_AS_TEXT=True",
+            source_id,
+            type(exc).__name__,
+            exc,
+        )
+        return None
+    finally:
+        try:
+            path.unlink(missing_ok=True)
+        except Exception:
+            pass
+    if sent is None:
+        return None
+    logger.warning(
+        "[WHOLECHAT SIGNAL PHOTO] source_msg=%s dest_msg=%s seconds=%.1f",
+        source_id,
+        getattr(sent, "id", None),
+        time.monotonic() - started,
+    )
+    return sent
+
+
+async def _warm_chart(logger):
+    """Load matplotlib once at start (its first import can build a font cache), so the first signal's
+    render fits the timeout. A failure only means signals go out as text; it is logged here early."""
+    try:
+        await asyncio.to_thread(importlib.import_module, CHART_MODULE)
+    except Exception as exc:
+        logger.warning("[WHOLECHAT CHART UNAVAILABLE] %s: %s SIGNALS_AS_TEXT=True", type(exc).__name__, exc)
+
+
 async def _send_single(client, message, message_map, data_dir, registry, logger):
     text = _message_text(message)
+    source_text = text
     entities = _entities(message)
     _remember_signal_text(message)
     parent_text = None
@@ -323,6 +438,15 @@ async def _send_single(client, message, message_map, data_dir, registry, logger)
             DEST_CHAT,
         )
     reply_to = _mapped_reply_target(message, message_map)
+
+    if format_kind == "signal" and not getattr(message, "media", None):
+        parsed = parse_samgtrades_signal(source_text)
+        if parsed:
+            sent = await _send_signal_photo(
+                client, message, parsed, text, entities, reply_to, data_dir, logger
+            )
+            if sent is not None:
+                return sent
 
     if getattr(message, "media", None):
         try:
@@ -870,12 +994,15 @@ async def run_wholechat_4281603170_to_3743381585(main_module, logger=None):
 
     logger.warning(
         "[WHOLECHAT HOUSE FORMATTER READY] source=%s dest=%s "
-        "style=VIP_TOPIC_7 signal_tests=%s update_tests=%s aliases=Boom,GreenTick,RedCross,Warning",
+        "style=VIP_TOPIC_7 signal_tests=%s update_tests=%s aliases=DIAMOND,VERY_GOOD,RedCross,BLUE_STOP,Warning "
+        "signal_photo=True chart_timeout=%ss",
         SOURCE_CHAT,
         DEST_CHAT,
         signal_tests,
         update_tests,
+        CHART_TIMEOUT_SECONDS,
     )
+    setattr(main_module, CHART_WARM_TASK_ATTR, asyncio.create_task(_warm_chart(logger)))
 
     data_dir = _data_dir(main_module)
     state_path = data_dir / STATE_FILENAME

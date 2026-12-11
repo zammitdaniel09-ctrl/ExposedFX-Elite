@@ -77,7 +77,7 @@ replay audit apply automatically. **Remove a route:** delete its line.
 | owner routes (`owner_routes.py`) | relay 7250 | VIP EXTRA PARTNER [ 4 ] (12161) | copy |
 | owner routes | VIP 1364 / 10877 / 12161 | ᴍᴀʀᴋᴇᴛ ᴍᴀᴋᴇʀꜱ 28 / 8 / 24 | copy |
 | owner routes | VIP 10877 / 1364 / 12161 / 12289 | group 5980569559 topics 2 / 4 / 6 / 8 (last 50, then live) | copy |
-| `samgtrades_relay.py` | Signals \| SamGtrades | Exposed \| VIP | house library format |
+| `samgtrades_relay.py` | Signals \| SamGtrades | Exposed \| VIP | house library format; signals as one chart photo |
 
 Relay 7248 (Blackline B+SCALPING) still receives ALT's copies but feeds no VIP topic
 since 16 Nov 2026, when Market Slayers replaced it in 10877.
@@ -97,6 +97,15 @@ deletions never reach the delete mirror, so copies made from the cleared topic
 (for example Market Makers 8 from 10877) are kept.
 
 Formatters: `samgtrades_house_formatter.py` (Exposed | VIP), `imperium_vip_*` (VIP 7).
+Exposed | VIP signal photo (11 Dec 2026): each new SamGtrades signal is sent as one photo, the
+blue/white Exposed chart of the order (`vip_signal_chart.py`, candles from TradingView's public
+socket in `tv_candles.py`, logo in `telegram_worker/assets/`), with the house text as its caption.
+Fetch plus render have 20 s (`CHART_TIMEOUT_SECONDS`); on any failure the signal goes out as text
+(`[WHOLECHAT CHART FALLBACK] ... SENT_AS_TEXT=True`). Emojis are blue and white (DIAMOND, VERY_GOOD;
+RedCross only on the SL line and SL HIT, plain stop-button for cancellations); an alias missing from
+the registry falls back to the built-in custom emoji id, then to plain unicode. MAIN only: ALT
+imports none of these modules (matplotlib, numpy and websockets are in `requirements.txt`, so a
+change there still rebuilds ALT).
 Custom emoji ids come from the owner's Saved Messages (`community_emoji_registry.py`):
 each start re-reads the newest 500; an alias whose assignment has scrolled further
 back keeps its saved value (only `Alias = DELETE` removes one).

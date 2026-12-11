@@ -5,3 +5,6 @@ requests>=2.31
 pydantic>=2.0
 qrcode[pil]>=7.4
 openpyxl>=3.1
+matplotlib==3.11.2  # SamGtrades signal chart (MAIN only); Pillow comes with qrcode[pil] and matplotlib
+numpy==2.5.5
+websockets==17.4  # TradingView public chart socket for the signal chart's candles

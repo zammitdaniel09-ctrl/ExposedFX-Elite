@@ -12,19 +12,54 @@ RR policy:
 - SL hit is always -1.0 RR.
 - Zone activation, break-even and cancellations are shown without RR labels.
 Unknown/general-chat messages still pass through unchanged.
+
+Emojis (owner request 11 Dec 2026: everything blue and white):
+- DIAMOND (blue diamond) heads the signal, zone triggered and the final target (TP3+) hit;
+- VERY_GOOD (tick) marks the TP lines, TP1/TP2 hits, break-even and the other good-news updates;
+- RedCross stays red, only on the SL line and SL HIT, so the stop stays visually distinct;
+- BLUE_STOP (stop button, plain unicode unless the registry has the alias) marks cancellations;
+- BLUE_NOTE (small blue diamond) replaces the yellow warning on the disclaimer and the act-now updates.
+Each alias resolves from the Saved Messages registry first; DIAMOND and VERY_GOOD then fall back to the
+custom emoji ids the workers already send (signal_refiner.py, same CUSTOM_EMOJI_* variables), and anything
+still missing becomes plain unicode, so a missing alias never blocks or breaks a post.
 """
 
+import os
 import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional, Tuple
 
-from telethon.tl.types import MessageEntityBold, MessageEntityCode, MessageEntityItalic
+from telethon.tl.types import (
+    MessageEntityBold,
+    MessageEntityCode,
+    MessageEntityCustomEmoji,
+    MessageEntityItalic,
+)
 
 from telegram_worker.imperium_vip_trade_update_hardening import classify_trade_update
 
 PRICE = r"\d{1,7}(?:\.\d+)?"
-REQUIRED_ALIASES = ("Boom", "GreenTick", "RedCross", "Warning")
+# The registry has loaded from Saved Messages once these resolve (the blue aliases have built-in fallbacks).
+REQUIRED_ALIASES = ("RedCross", "Warning")
+
+HEAD, TICK, STOP, CANCEL, WARN = "DIAMOND", "VERY_GOOD", "RedCross", "BLUE_STOP", "BLUE_NOTE"
+
+
+def _env_id(name: str, default: str) -> Optional[int]:
+    value = os.environ.get(name, default).strip()
+    return int(value) if value.isdigit() else None
+
+
+# alias -> (plain unicode, built-in custom emoji id or None)
+EMOJIS: Dict[str, Tuple[str, Optional[int]]] = {
+    HEAD: ("\U0001f48e", _env_id("CUSTOM_EMOJI_DIAMOND", "5427168083074628963")),
+    TICK: ("\u2714\ufe0f", _env_id("CUSTOM_EMOJI_VERY_GOOD", "5206607081334906820")),
+    STOP: ("\u274c", None),
+    CANCEL: ("\u23f9\ufe0f", None),
+    WARN: ("\U0001f539", None),  # small blue diamond (owner: everything blue, 11 Dec 2026)
+    "Warning": ("\u26a0\ufe0f", None),
+}
 
 # Owner-approved Exposed | VIP library (Saved Messages, 3 Nov 2026): same
 # emojis and layout, plus bold labels, tap-to-copy prices and italic notes.
@@ -64,6 +99,45 @@ def _normalise(value: str) -> str:
     value = re.sub(r"[ \t]+", " ", value)
     value = re.sub(r"\n{3,}", "\n\n", value)
     return value.strip()
+
+
+def render_emoji(registry, alias: str):
+    """One emoji as (text, entities at offset 0): the registry's own entry, else the built-in custom
+    emoji, else plain unicode. Never raises and never leaves a raw {Alias} in a post."""
+    try:
+        entry = registry.get(alias) if registry is not None else None
+        if entry:
+            text, entities = registry.render("{" + alias + "}")
+            if text and text != "{" + alias + "}":
+                return text, list(entities)
+    except Exception:
+        pass
+    unicode_text, document_id = EMOJIS.get(alias, ("", None))
+    if not unicode_text:
+        return "", []
+    if document_id:
+        return unicode_text, [
+            MessageEntityCustomEmoji(offset=0, length=_utf16_len(unicode_text), document_id=document_id)
+        ]
+    return unicode_text, []
+
+
+def blue_alias(alias: str, head: str) -> str:
+    """Map an update template's alias (including the shared VIP 7 classifier's Boom / GreenTick /
+    RedCross) to the blue and white set."""
+    head = (head or "").upper()
+    if alias in ("Boom", HEAD):
+        return HEAD
+    if alias in ("GreenTick", TICK):
+        tp = [int(n) for n in re.findall(r"\bTP\s*(\d+)", head)]
+        if "ZONE TRIGGERED" in head or (tp and max(tp) >= 3):
+            return HEAD
+        return TICK
+    if alias in ("RedCross", STOP, CANCEL):
+        return STOP if re.search(r"\bSL\s+HIT\b", head) else CANCEL
+    if alias in ("Warning", WARN):
+        return WARN
+    return alias
 
 
 def registry_ready(registry) -> bool:
@@ -205,7 +279,7 @@ def _render_markup(registry, markup: str):
                 open_marks[token] = offset
             continue
         if token.startswith("{"):
-            text, emoji_entities = registry.render(token)
+            text, emoji_entities = render_emoji(registry, token[1:-1])
             for entity in emoji_entities:
                 entity.offset += offset
             entities.extend(emoji_entities)
@@ -214,6 +288,23 @@ def _render_markup(registry, markup: str):
         parts.append(text)
         offset += _utf16_len(text)
     entities.sort(key=lambda entity: int(getattr(entity, "offset", 0)))
+    return "".join(parts), entities
+
+
+def _render_emojis(registry, template: str):
+    """{Alias} placeholders only (no bold/italic/code markup), each through render_emoji."""
+    parts: List[str] = []
+    entities = []
+    offset = 0
+    for token in re.split(r"(\{\w+\})", template):
+        if not token:
+            continue
+        text, emoji_entities = render_emoji(registry, token[1:-1]) if token.startswith("{") else (token, [])
+        for entity in emoji_entities:
+            entity.offset += offset
+        entities.extend(emoji_entities)
+        parts.append(text)
+        offset += _utf16_len(text)
     return "".join(parts), entities
 
 
@@ -228,7 +319,7 @@ def _build_signal_with_rr(registry, parsed):
     }[kind]
 
     entry = parsed["entry_a"]
-    lines = [f"{{Boom}} **{heading}**"]
+    lines = [f"{{{HEAD}}} **{heading}**"]
     note = _PENDING_NOTES.get((direction, kind))
     if note:
         lines.append(f"__{note}__")
@@ -238,13 +329,13 @@ def _build_signal_with_rr(registry, parsed):
     for idx, price in enumerate(parsed["tps"], 1):
         rr = rrs[idx - 1] if idx - 1 < len(rrs) else None
         rr_text = _format_rr_value(rr, signed=True) or "RR N/A"
-        lines.append(f"**TP{idx}**{{GreenTick}} = `{price}` ({rr_text})")
+        lines.append(f"**TP{idx}**{{{TICK}}} = `{price}` ({rr_text})")
 
     lines += [
         "",
-        f"**SL**{{RedCross}} = `{parsed['sl']}` (-1.0 RR)",
+        f"**SL**{{{STOP}}} = `{parsed['sl']}` (-1.0 RR)",
         "",
-        "{Warning} **NOT FINANCIAL ADVICE** {Warning}",
+        f"{{{WARN}}} **NOT FINANCIAL ADVICE** {{{WARN}}}",
     ]
 
     return _render_markup(registry, "\n".join(lines))
@@ -277,8 +368,9 @@ def style_update(registry, template: str):
     lines = [line.strip() for line in (template or "").split("\n") if line.strip()]
     match = re.match(r"^\{(\w+)\}\s+(.+)$", lines[0]) if lines else None
     if not match:
-        return registry.render(template)
+        return _render_emojis(registry, template or "")
     alias, head = match.groups()
+    alias = blue_alias(alias, head)
     rr = re.search(r"\s*(?:—\s*)?\(?([+-]?\d+(?:\.\d+)?\s+RR|RR N/A)\)?$", head)
     if rr:
         head = head[: rr.start()]
@@ -367,10 +459,10 @@ def classify_samgtrades_update(text: str, parent_text: Optional[str] = None) -> 
     parent_signal = parse_samgtrades_signal(parent_text or "") if parent_text else None
 
     if "XAUUSD" in upper and re.search(r"\bCANCEL+ED\b|\bCANCELED\b", upper):
-        return "{RedCross} TRADE CANCELLED"
+        return f"{{{CANCEL}}} TRADE CANCELLED"
 
     if "XAUUSD" in upper and re.search(r"\bZONE\s+ACTIVE\b", upper):
-        return "{GreenTick} ZONE TRIGGERED/ACTIVATED"
+        return f"{{{HEAD}}} ZONE TRIGGERED/ACTIVATED"
 
     tp = re.search(r"\bTP\s*(\d+)\s+HIT\b", upper)
     if tp:
@@ -379,7 +471,7 @@ def classify_samgtrades_update(text: str, parent_text: Optional[str] = None) -> 
         rr = _parent_rr_for_tp(parent_signal, tp_number)
         rr_text = _format_rr_value(rr, signed=True)
 
-        parts = [f"{{GreenTick}} TP{tp_number} HIT"]
+        parts = [f"{{{HEAD if tp_number >= 3 else TICK}}} TP{tp_number} HIT"]
         if pips:
             parts.append(f"+{pips} PIPS")
         if rr_text:
@@ -391,8 +483,8 @@ def classify_samgtrades_update(text: str, parent_text: Optional[str] = None) -> 
     if re.search(r"\bSL\s+HIT\b", upper):
         pips = _pip_value(raw)
         if pips:
-            return f"{{RedCross}} SL HIT — -{pips} PIPS (-1.0 RR)"
-        return "{RedCross} SL HIT — -1.0 RR"
+            return f"{{{STOP}}} SL HIT — -{pips} PIPS (-1.0 RR)"
+        return f"{{{STOP}}} SL HIT — -1.0 RR"
 
     base = classify_trade_update(raw)
     if base:
@@ -459,31 +551,31 @@ Trade responsibly! 📈
 
 Level 4183.955 is no longer valid — a new range has formed.
 
-🔑 Ref: 1790863020000S""": "{RedCross} TRADE CANCELLED",
+🔑 Ref: 1790863020000S""": "{BLUE_STOP} TRADE CANCELLED",
         """✅ ZONE ACTIVE — XAUUSD SELL
 
 Filled at 4183.955. Tracking has started.
 
-🔑 Ref: 1790863020000S""": "{GreenTick} ZONE TRIGGERED/ACTIVATED",
+🔑 Ref: 1790863020000S""": "{DIAMOND} ZONE TRIGGERED/ACTIVATED",
         """✅ TP1 HIT — XAUUSD
 
 Take Profit reached at 4180.100 (+38.6 pips)
 
 Consider moving SL to break even 🔒
 
-🔑 Ref: 1790863020000S""": "{GreenTick} TP1 HIT — +38.6 PIPS (+1.0 RR)",
+🔑 Ref: 1790863020000S""": "{VERY_GOOD} TP1 HIT — +38.6 PIPS (+1.0 RR)",
         """✅ TP2 HIT — XAUUSD
 
 Take Profit reached at 4174.317 (+96.4 pips)
 
 Runner continues toward TP3 🏃
 
-🔑 Ref: 1790863020000S""": "{GreenTick} TP2 HIT — +96.4 PIPS (+2.5 RR)",
+🔑 Ref: 1790863020000S""": "{VERY_GOOD} TP2 HIT — +96.4 PIPS (+2.5 RR)",
         """✅ TP3 HIT — XAUUSD
 
 Take Profit reached at 4159.320 (+246.4 pips)
 
-🔑 Ref: 1790863020000S""": "{GreenTick} TP3 HIT — +246.4 PIPS (+6.39 RR)",
+🔑 Ref: 1790863020000S""": "{DIAMOND} TP3 HIT — +246.4 PIPS (+6.39 RR)",
         """🛑 SL HIT — XAUUSD
 
 Stop Loss reached at 4187.810 (-38.6 pips)

@@ -75,11 +75,11 @@ class StyleTests(unittest.TestCase):
         self.assertEqual(kind, "signal")
         self.assertEqual(
             text,
-            "\U0001f4a5 XAUUSD SELL LIMIT\nPending · wait for price to rise to entry\n\n"
+            "\U0001f48e XAUUSD SELL LIMIT\nPending · wait for price to rise to entry\n\n"
             "ENTRY = 4183.955\n\n"
-            "TP1✅ = 4180.100 (+1.0 RR)\nTP2✅ = 4174.317 (+2.5 RR)\n"
-            "TP3✅ = 4159.320 (+6.39 RR)\n\nSL❌ = 4187.810 (-1.0 RR)\n\n"
-            "⚠️ NOT FINANCIAL ADVICE ⚠️",
+            "TP1✔️ = 4180.100 (+1.0 RR)\nTP2✔️ = 4174.317 (+2.5 RR)\n"
+            "TP3✔️ = 4159.320 (+6.39 RR)\n\nSL❌ = 4187.810 (-1.0 RR)\n\n"
+            "🔹 NOT FINANCIAL ADVICE 🔹",
         )
         self.assertEqual(
             spans(text, entities, MessageEntityBold),
@@ -92,89 +92,91 @@ class StyleTests(unittest.TestCase):
         self.assertEqual(
             spans(text, entities, MessageEntityItalic), ["Pending · wait for price to rise to entry"]
         )
-        self.assertEqual(len(spans(text, entities, MessageEntityCustomEmoji)), 7)
+        self.assertEqual(
+            len(spans(text, entities, MessageEntityCustomEmoji)), 5
+        )  # disclaimer marks are plain blue unicode
 
     def test_market_signal_has_no_pending_note(self):
         text, entities, _ = house.format_samgtrades_text(
             SIGNAL.replace("SELL LIMIT", "BUY NOW"), None, self.registry
         )
-        self.assertTrue(text.startswith("\U0001f4a5 XAUUSD BUY NOW\n\nENTRY"))
+        self.assertTrue(text.startswith("\U0001f48e XAUUSD BUY NOW\n\nENTRY"))
         self.assertEqual(spans(text, entities, MessageEntityItalic), [])
 
     def test_every_update_matches_library(self):
         cases = {
             "{GreenTick} ZONE TRIGGERED/ACTIVATED": (
-                "✅ ZONE TRIGGERED/ACTIVATED\nOrder filled · trade is live",
+                "💎 ZONE TRIGGERED/ACTIVATED\nOrder filled · trade is live",
                 [],
                 [],
             ),
             "{GreenTick} TP1 HIT — +38.6 PIPS (+1.0 RR)": (
-                "✅ TP1 HIT — +38.6 PIPS (+1.0 RR)\nSecure partials · consider SL to breakeven",
+                "✔️ TP1 HIT — +38.6 PIPS (+1.0 RR)\nSecure partials · consider SL to breakeven",
                 ["+38.6 PIPS"],
                 [],
             ),
             "{GreenTick} TP2 HIT — +96.4 PIPS (+2.5 RR)": (
-                "✅ TP2 HIT — +96.4 PIPS (+2.5 RR)\nRunner continues toward TP3",
+                "✔️ TP2 HIT — +96.4 PIPS (+2.5 RR)\nRunner continues toward TP3",
                 ["+96.4 PIPS"],
                 [],
             ),
             "{GreenTick} TP3 HIT — +246.4 PIPS (+6.39 RR)": (
-                "✅ TP3 HIT — +246.4 PIPS (+6.39 RR)\nFinal target reached · trade closed",
+                "💎 TP3 HIT — +246.4 PIPS (+6.39 RR)\nFinal target reached · trade closed",
                 ["+246.4 PIPS"],
                 [],
             ),
             "{GreenTick} TP3 HIT — (RR N/A)": (
-                "✅ TP3 HIT (RR N/A)\nFinal target reached · trade closed",
+                "💎 TP3 HIT (RR N/A)\nFinal target reached · trade closed",
                 [],
                 [],
             ),
             "{GreenTick} TP2 & TP3 HIT — +290 PIPS": (
-                "✅ TP2 & TP3 HIT — +290 PIPS\nBoth targets reached",
+                "💎 TP2 & TP3 HIT — +290 PIPS\nBoth targets reached",
                 ["+290 PIPS"],
                 [],
             ),
-            "{GreenTick} +220 PIPS RUNNING": ("✅ +220 PIPS RUNNING\nTrade in profit · protect it", [], []),
-            "{GreenTick} +220 PIPS": ("✅ +220 PIPS\nTrade in profit · protect it", [], []),
-            "{GreenTick} MOVE SL TO BREAKEVEN": ("✅ MOVE SL TO BREAKEVEN\nTrade is now risk-free", [], []),
+            "{GreenTick} +220 PIPS RUNNING": ("✔️ +220 PIPS RUNNING\nTrade in profit · protect it", [], []),
+            "{GreenTick} +220 PIPS": ("✔️ +220 PIPS\nTrade in profit · protect it", [], []),
+            "{GreenTick} MOVE SL TO BREAKEVEN": ("✔️ MOVE SL TO BREAKEVEN\nTrade is now risk-free", [], []),
             "{GreenTick} SECURE PARTIAL PROFITS": (
-                "✅ SECURE PARTIAL PROFITS\nClose part, let the rest run",
+                "✔️ SECURE PARTIAL PROFITS\nClose part, let the rest run",
                 [],
                 [],
             ),
             "{GreenTick} SECURE PARTIAL PROFITS\n\nMOVE SL TO BREAKEVEN": (
-                "✅ SECURE PARTIAL PROFITS\nMOVE SL TO BREAKEVEN\nClose part · trade is now risk-free",
+                "✔️ SECURE PARTIAL PROFITS\nMOVE SL TO BREAKEVEN\nClose part · trade is now risk-free",
                 [],
                 [],
             ),
-            "{Warning} MOVE SL = 4335": ("⚠️ MOVE SL = 4335\nUpdate your stop loss now", [], ["4335"]),
+            "{Warning} MOVE SL = 4335": ("🔹 MOVE SL = 4335\nUpdate your stop loss now", [], ["4335"]),
             "{GreenTick} ENTRY STILL VALID": (
-                "✅ ENTRY STILL VALID\nSetup unchanged · entry can still be taken",
+                "✔️ ENTRY STILL VALID\nSetup unchanged · entry can still be taken",
                 [],
                 [],
             ),
-            "{GreenTick} TRADE STILL ACTIVE": ("✅ TRADE STILL ACTIVE\nHold · targets still in play", [], []),
-            "{Warning} LAYER ENTRY NOW": ("⚠️ LAYER ENTRY NOW\nAdd a second entry at current price", [], []),
+            "{GreenTick} TRADE STILL ACTIVE": ("✔️ TRADE STILL ACTIVE\nHold · targets still in play", [], []),
+            "{Warning} LAYER ENTRY NOW": ("🔹 LAYER ENTRY NOW\nAdd a second entry at current price", [], []),
             "{Warning} DELETE PENDING ORDER\n\nENTER MARKET NOW": (
-                "⚠️ DELETE PENDING ORDER\nENTER MARKET NOW\nRemove the order and enter at market",
+                "🔹 DELETE PENDING ORDER\nENTER MARKET NOW\nRemove the order and enter at market",
                 [],
                 [],
             ),
             "{Warning} TP1 MISSED BY 10 PIPS": (
-                "⚠️ TP1 MISSED BY 10 PIPS\nPrice turned before the target",
+                "🔹 TP1 MISSED BY 10 PIPS\nPrice turned before the target",
                 [],
                 [],
             ),
-            "{Warning} CLOSE TRADE NOW": ("⚠️ CLOSE TRADE NOW\nExit at market price", [], []),
-            "{Warning} CLOSE AT ENTRY NOW": ("⚠️ CLOSE AT ENTRY NOW\nExit at entry · no loss taken", [], []),
+            "{Warning} CLOSE TRADE NOW": ("🔹 CLOSE TRADE NOW\nExit at market price", [], []),
+            "{Warning} CLOSE AT ENTRY NOW": ("🔹 CLOSE AT ENTRY NOW\nExit at entry · no loss taken", [], []),
             "{RedCross} SL HIT — -38.6 PIPS (-1.0 RR)": (
                 "❌ SL HIT — -38.6 PIPS (-1.0 RR)\nTrade closed · on to the next",
                 ["-38.6 PIPS"],
                 [],
             ),
             "{RedCross} SL HIT — -1.0 RR": ("❌ SL HIT (-1.0 RR)\nTrade closed · on to the next", [], []),
-            "{RedCross} TRADE CANCELLED": ("❌ TRADE CANCELLED\nSetup no longer valid", [], []),
+            "{RedCross} TRADE CANCELLED": ("⏹️ TRADE CANCELLED\nSetup no longer valid", [], []),
             "{RedCross} PENDING ORDER CANCELLED": (
-                "❌ PENDING ORDER CANCELLED\nRemove the pending order",
+                "⏹️ PENDING ORDER CANCELLED\nRemove the pending order",
                 [],
                 [],
             ),
@@ -188,7 +190,7 @@ class StyleTests(unittest.TestCase):
 
     def test_real_tp_update_uses_parent_rr(self):
         text, _, kind = house.format_samgtrades_text(TP1, None, self.registry, parent_text=SIGNAL)
-        self.assertEqual((kind, text.splitlines()[0]), ("update", "✅ TP1 HIT — +38.6 PIPS (+1.0 RR)"))
+        self.assertEqual((kind, text.splitlines()[0]), ("update", "✔️ TP1 HIT — +38.6 PIPS (+1.0 RR)"))
 
     def test_already_formatted_text_is_not_reformatted(self):
         text, _, _ = house.format_samgtrades_text(SIGNAL, None, self.registry)
@@ -257,7 +259,7 @@ class RestyleTests(unittest.TestCase):
         self.assertEqual(self.client.edits, [501, 502])
         self.assertEqual(state["counts"], {"edited": 2, "passthrough": 1, "not_editable": 1})
         self.assertIn("Secure partials", self.client.dest[502].message)
-        self.assertTrue(self.client.dest[501].message.startswith("\U0001f4a5 XAUUSD SELL LIMIT\nPending"))
+        self.assertTrue(self.client.dest[501].message.startswith("\U0001f48e XAUUSD SELL LIMIT\nPending"))
         self.assertEqual(self.client.dest[500].message, "Admin note, not relayed")
         self.run_once()
         self.assertEqual(self.client.edits, [501, 502])

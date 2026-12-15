@@ -218,7 +218,7 @@ def worker_functions(*names, **extra):
 
 
 class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
-    def test_the_seeds_are_configured_and_each_topic_has_one_feed(self):
+    def test_the_seeds_are_configured_and_no_unexpected_feed_shares_their_topic(self):
         source = (ROOT / "telegram_worker/worker_fixed.py").read_text(encoding="utf-8")
         seeds = next(
             ast.literal_eval(n.value)
@@ -226,12 +226,20 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
             if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOPIC_SEEDS"
         )
         self.assertEqual(
-            seeds, {"Private Live 3838973021 To 10877": 50, "Solidus Channel To 5980 Topic8": 500}
+            seeds,
+            {
+                "Private Live 3838973021 To 10877": 50,
+                "Solidus Channel To 5980 Topic8": 500,
+                "Gotham FX To 5980 Topic6": 50,
+            },
         )
-        for name in seeds:  # a seed clears its topic: nothing else may feed it
+        # A seed clears its topic, so nothing else may feed it. One exception, the owner's choice of
+        # 15 Dec 2026: VIP 12161 also feeds 5980 topic 6 (its own import finished on 1 Dec, so live only).
+        also = {"Gotham FX To 5980 Topic6": ["Owner VIP12161 To 5980 Topic6"]}
+        for name in seeds:
             spec = route_table.one(name)
-            feeds = [r for r in route_table.TABLE if r.identity[2:] == spec.identity[2:]]
-            self.assertEqual(feeds, [spec])
+            feeds = [r.name for r in route_table.TABLE if r.identity[2:] == spec.identity[2:]]
+            self.assertEqual(feeds, [name, *also.get(name, [])])
         self.assertIn("owner_module.TOPIC_SEED_TASKS = start_topic_seeds()", source)
 
     async def test_start_topic_seeds_starts_the_seed_or_opens_the_gate(self):

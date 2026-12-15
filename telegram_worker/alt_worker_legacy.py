@@ -12,6 +12,7 @@ from telegram_worker import owner_forwarding_policy as owner_policy
 from telegram_worker import route_table
 from telegram_worker.state_store import SQLiteMap, open_message_map, register_shutdown_hook
 from telegram_worker.engine.mirror import Mirror
+from telegram_worker.engine.rules import has_mention_entity
 from telethon.tl.types import MessageMediaWebPage
 
 # ==============================================================
@@ -242,7 +243,7 @@ def has_username_mention(message):
 
     Detection has two layers:
 
-    1. Telegram MessageEntityMention when Telegram provides it.
+    1. Telegram MessageEntityMention when Telegram provides it (not a price such as @3757).
 
     2. Safe text fallback for standalone Telegram-style handles
        when Telegram sends the handle as plain text.
@@ -253,10 +254,8 @@ def has_username_mention(message):
     """
     if not FILTER_USERNAME_MENTIONS:
         return False
-    entities = getattr(message, "entities", None) or []
-    for entity in entities:
-        if type(entity).__name__ == "MessageEntityMention":
-            return True
+    if has_mention_entity(message):
+        return True
     text = text_of(message)
     if not text:
         return False

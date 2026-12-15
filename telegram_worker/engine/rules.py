@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set
 
+from telethon.helpers import add_surrogate
 from telethon.tl.types import MessageMediaWebPage
 
 from .model import Route
@@ -20,6 +21,7 @@ RELAY_7250 = (-1004367822325, 7250)
 RELAY_7250_ONLY_DESTINATION = (-1003726286301, 12161)
 
 USERNAME_RE = re.compile(r"(?<![A-Za-z0-9._%+\-])@[A-Za-z][A-Za-z0-9_]{4,31}(?![A-Za-z0-9_])")
+PRICE_TAG_RE = re.compile(r"@\d+")  # "@3757": Telegram marks it as a mention, but no username is only digits
 URL_SCHEME_RE = re.compile(r"(?i)(?<![A-Za-z0-9._%+\-@])(?:https?://|tg://|www\.|t\.me/|telegram\.me/)\S+")
 BARE_DOMAIN_RE = re.compile(
     r"(?i)(?<![A-Za-z0-9._%+\-@])"
@@ -36,6 +38,16 @@ def text_of(message: Any) -> str:
 
 def entities_of(message: Any) -> List[Any]:
     return getattr(message, "entities", None) or []
+
+
+def has_mention_entity(message: Any) -> bool:
+    """Telegram marked a @username in the text. A price such as "SELL NOW @3757" is not one."""
+    text = add_surrogate(text_of(message))  # entity offsets count UTF-16 units
+    return any(
+        type(e).__name__ == "MessageEntityMention"
+        and not PRICE_TAG_RE.fullmatch(text[e.offset : e.offset + e.length])
+        for e in entities_of(message)
+    )
 
 
 def is_real_media(message: Any) -> bool:
@@ -125,7 +137,7 @@ class Rules:
     def has_mention(self, message: Any) -> bool:
         if not self.filter_mentions:
             return False
-        if any(type(e).__name__ == "MessageEntityMention" for e in entities_of(message)):
+        if has_mention_entity(message):
             return True
         text = text_of(message)
         return bool(text and USERNAME_RE.search(text))

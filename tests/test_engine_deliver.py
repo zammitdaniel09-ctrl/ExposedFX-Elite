@@ -260,6 +260,21 @@ class DelivererTests(unittest.TestCase):
         self.assertTrue(self.deliver([message(70, "")]))
         self.assertEqual(self.client.calls, [])
 
+    def test_a_photo_from_a_protected_channel_is_uploaded_again_and_never_stops_the_route(self):
+        """Gotham FX has forwarding off: Telegram refuses its stored photo, so the file is re-uploaded."""
+        from telethon.errors import ChatForwardsRestrictedError
+
+        from telegram_worker import owner_forwarding_policy as policy
+
+        error = ChatForwardsRestrictedError(request=None)
+        self.assertIsNone(policy.permanent_access_error(error))
+        self.client.fail = [error]
+        self.assertTrue(self.deliver([message(3, "XAUUSD SELL", media=True)]))
+        (_, _, first, _), (_, _, second, kwargs) = self.client.calls
+        self.assertNotIsInstance(first, str)
+        self.assertIn("media_cache", str(second))
+        self.assertEqual(kwargs["caption"], "XAUUSD SELL")
+
     def test_media_fallback_never_masks_flood_or_lost_access(self):
         self.client.fail = [ChatWriteForbiddenError(request=None)]
         with self.assertLogs("imperium-worker", "ERROR"):

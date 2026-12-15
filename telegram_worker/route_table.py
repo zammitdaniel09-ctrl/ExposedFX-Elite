@@ -37,6 +37,7 @@ RELAY = -1004367822325  # VIP RELAY GROUP
 VIP = -1003726286301  # IMPERIUM FX VIP
 MARKET_MAKERS = -1003786932333
 SOLIDUS_CHANNEL = -1005611057340  # owner's Solidus signal channel (t.me/SolidusEngine)
+GOTHAM_FX = -1003087047858  # content-protected channel; owner has its permission to repost (15 Dec 2026)
 GROUP_5980 = -1005980569559  # owner's forum group, topics 2/4/6/8 (1 Dec 2026)
 WORKERS = {"MAIN": ("intake", "owner", "wholechat"), "ALT": ("relay",)}
 
@@ -158,6 +159,9 @@ TABLE: Tuple[RouteSpec, ...] = (
     # 15 Dec 2026: the Solidus channel replaced VIP 12289 in 5980 topic 8 (PARTNER 4); the topic is
     # cleared and gets the channel's whole history once (worker_fixed.TOPIC_SEEDS), then live posts.
     live("Solidus Channel To 5980 Topic8", (SOLIDUS_CHANNEL, None), (GROUP_5980, 8), keep_links=True),
+    # 15 Dec 2026: 5980 topic 6 (PARTNER 3) is cleared and gets Gotham FX's last 50 posts once
+    # (worker_fixed.TOPIC_SEEDS), then live posts. VIP 12161 (Elite Circle) feeds it too, live only.
+    live("Gotham FX To 5980 Topic6", (GOTHAM_FX, None), (GROUP_5980, 6)),
     # MAIN: live copies with a one-time history import
     history("Owner Relay7250 To VIP12161", (RELAY, 7250), (VIP, 12161), last=50),
     history("Owner VIP1364 To Partner28", (VIP, 1364), (MARKET_MAKERS, 28), last=20),

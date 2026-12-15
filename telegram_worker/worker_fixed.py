@@ -20,6 +20,7 @@ from telegram_worker.routes import ROUTES
 from telegram_worker import owner_forwarding_policy as owner_policy
 from telegram_worker.stats_reporter import WeeklyStats
 from telegram_worker.state_store import open_message_map, register_shutdown_hook
+from telegram_worker.engine.rules import has_mention_entity
 from telegram_worker.engine.runtime import restyle_for_route
 from telegram_worker.engine.mirror import EditReconciler, Mirror
 
@@ -263,7 +264,7 @@ def has_username_mention(message):
 
     Detection has two layers:
 
-    1. Telegram MessageEntityMention when Telegram provides it.
+    1. Telegram MessageEntityMention when Telegram provides it (not a price such as @3757).
 
     2. Safe text fallback for standalone Telegram-style handles
        when Telegram sends the handle as plain text.
@@ -274,10 +275,8 @@ def has_username_mention(message):
     """
     if not FILTER_USERNAME_MENTIONS:
         return False
-    entities = getattr(message, "entities", None) or []
-    for entity in entities:
-        if type(entity).__name__ == "MessageEntityMention":
-            return True
+    if has_mention_entity(message):
+        return True
     text = text_of(message)
     if not text:
         return False
@@ -871,7 +870,12 @@ def intake_pending(route, unit):
 # once). Until the seed is done the intake holds that route's live posts.
 # 15 Dec 2026: 5980 topic 8 is cleared and gets the Solidus channel's whole history
 # (500 = everything the seed reads; the channel has about 90 posts), then live.
-TOPIC_SEEDS = {"Private Live 3838973021 To 10877": 50, "Solidus Channel To 5980 Topic8": 500}
+# Same day: 5980 topic 6 is cleared and gets the last 50 Gotham FX posts, then live.
+TOPIC_SEEDS = {
+    "Private Live 3838973021 To 10877": 50,
+    "Solidus Channel To 5980 Topic8": 500,
+    "Gotham FX To 5980 Topic6": 50,
+}
 SEED_GATES = {name: asyncio.Event() for name in TOPIC_SEEDS}
 
 

@@ -68,6 +68,7 @@ class TableTests(unittest.TestCase):
                     [r["name"] for r in importlib.reload(routes).ROUTES],
                     [
                         "Solidus Channel To 5980 Topic8",
+                        "Gotham FX To 5980 Topic6",
                         "Owner VIP1364 To Partner28",
                         "Owner VIP10877 To Partner8",
                         "Owner VIP12161 To Partner24",
@@ -114,7 +115,7 @@ class TableTests(unittest.TestCase):
 
     def test_side_routes_and_lookup(self):
         self.assertEqual(route_table.one("SamGtrades To Exposed VIP").source_chat, -1004281603170)
-        self.assertEqual(len(route_table.routes("MAIN")), 12)
+        self.assertEqual(len(route_table.routes("MAIN")), 13)
         starts = [
             r["name"] for r in route_table.routes("MAIN") + route_table.routes("ALT") if r.get("from_start")
         ]
@@ -128,6 +129,16 @@ class TableTests(unittest.TestCase):
         self.assertEqual((into[0].source_chat, into[0].source_topic), (route_table.SOLIDUS_CHANNEL, None))
         self.assertEqual(
             [r.name for r in route_table.TABLE if r.option("keep_links")], ["Solidus Channel To 5980 Topic8"]
+        )
+
+    def test_gotham_and_the_elite_chain_feed_5980_topic_6(self):
+        into = [r for r in route_table.TABLE if (r.dest_chat, r.dest_topic) == (route_table.GROUP_5980, 6)]
+        self.assertEqual(
+            [(r.name, r.source_chat, r.source_topic, r.path) for r in into],
+            [
+                ("Gotham FX To 5980 Topic6", -1003087047858, None, "intake"),
+                ("Owner VIP12161 To 5980 Topic6", VIP, 12161, "owner"),
+            ],
         )
 
     def test_validate_refuses_mistakes(self):

@@ -4,6 +4,7 @@ the TradingView candle socket (captured frames, fake sockets only) and the relay
 Nothing here touches the network or Telegram: every client and socket is a fake."""
 
 import asyncio
+import importlib.util
 import io
 import json
 import logging
@@ -20,17 +21,19 @@ ROOT = Path(__file__).resolve().parents[1]
 # Load pure modules without executing a production worker or loading sessions.
 package = sys.modules.setdefault("telegram_worker", types.ModuleType("telegram_worker"))
 package.__path__ = [str(ROOT / "telegram_worker")]
-from PIL import Image
 from telegram_worker import samgtrades_house_formatter as house
 from telegram_worker import samgtrades_relay as relay
 from telegram_worker import state_store
 from telegram_worker import tv_candles as tv
 
-try:  # matplotlib/numpy are worker dependencies; CI installs them only once its workflow lists them
+try:  # Pillow/matplotlib/numpy are worker dependencies; CI installs them only once its workflow lists them
+    from PIL import Image
     from telegram_worker import vip_signal_chart as chart
 except ImportError:  # pragma: no cover
     chart = None  # type: ignore[assignment]
 from telethon.tl.types import MessageEntityCustomEmoji
+
+HAVE_WEBSOCKETS = importlib.util.find_spec("websockets") is not None
 
 DIAMOND_ID, TICK_ID = 5427168083074628963, 5206607081334906820
 D, T, X, S, W = "\U0001f48e", "✔️", "❌", "⏹️", "\U0001f539"
@@ -243,7 +246,7 @@ def bars_by_tf():
     return {"1": candles(), "5": candles(step=300, wiggle=3), "15": candles(step=900, wiggle=5)}
 
 
-@unittest.skipUnless(chart, "matplotlib and numpy are not installed")
+@unittest.skipUnless(chart, "Pillow, matplotlib and numpy are not installed")
 class ChartTests(unittest.TestCase):
     def test_render_signal_produces_the_png(self):
         result = chart.render_signal(
@@ -448,6 +451,7 @@ class CandleTests(unittest.TestCase):
         self.assertEqual(tv.tv_symbol("EUR/USD"), "FOREXCOM:EURUSD")
         self.assertEqual(tv.tv_symbol("OANDA:XAUUSD"), "OANDA:XAUUSD")
 
+    @unittest.skipUnless(HAVE_WEBSOCKETS, "websockets is not installed")
     def test_default_connect_uses_the_public_socket(self):
         import websockets.asyncio.client as client
 
@@ -617,6 +621,7 @@ class RelayPhotoTests(unittest.TestCase):
         self.assertEqual([call[0] for call in client.calls], ["text", "photo"])
         self.assertIs(client.calls[1][2], source_photo)
 
+    @unittest.skipUnless(chart, "Pillow, matplotlib and numpy are not installed")
     def test_chart_png_from_candles(self):
         parsed = house.parse_samgtrades_signal(SIGNAL)
         bars = {"1": candles(), "5": candles(step=300, wiggle=3)}

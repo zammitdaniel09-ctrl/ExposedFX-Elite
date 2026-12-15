@@ -1165,6 +1165,12 @@ async def main():
     owner_module.WHOLECHAT_4281603170_TO_3743381585_TASK = supervised(
         "samgtrades_relay", lambda: run_wholechat(owner_module, log)
     )
+    try:  # Solidus channel: additive, off unless SOLIDUS_ENABLED=1, never stops the worker
+        from telegram_worker.solidus.main import start as start_solidus
+
+        start_solidus(owner_module, log, supervised)
+    except Exception as exc:
+        log.warning(f"[SOLIDUS START FAILED] {type(exc).__name__}: {exc}")
     from telegram_worker.owner_routes import run_owner_requested_routes
 
     owner_module.OWNER_REQUESTED_ROUTES_TASK = supervised(

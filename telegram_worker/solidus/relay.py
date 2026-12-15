@@ -38,6 +38,7 @@ from telegram_worker.solidus import config
 from telegram_worker.solidus.types import Post, Signal, Update
 
 CATCHUP_FILENAME = "solidus_relay_catchup_v1.json"
+WEBHOOK_CATCHUP_FILENAME = "solidus_webhook_catchup_v1.json"
 CATCHUP_PAGE = 50
 GIVE_UP_SECONDS = 3600
 RETRY_SECONDS = 30
@@ -687,7 +688,37 @@ def _detach_previous(owner_module: Any, client: Any) -> None:
         setattr(owner_module, HANDLER_ATTR, None)
 
 
-async def _run_once(owner_module: Any, logger: logging.Logger, ledger: Any, source_chat: int) -> None:
+async def _run_webhook(owner_module: Any, logger: logging.Logger, relay: Relay) -> None:
+    """Alerts straight from TradingView: the same relay and catch-up over webhook.Inbox."""
+    from telegram_worker.solidus import webhook
+
+    directory = data_dir(owner_module)
+    inbox = await asyncio.to_thread(webhook.open_inbox, directory)
+    server = None
+    try:
+        catchup = CatchUp(inbox, relay, 0, directory, logger)
+        catchup.path = directory / WEBHOOK_CATCHUP_FILENAME
+        catchup.checkpoint = await catchup.start()  # before the first request can arrive
+        receiver = webhook.Receiver(
+            inbox, lambda message: relay.handle(message, "webhook"), relay.formatter.parse_alert, logger
+        )
+        server = await webhook.listen(receiver, config.webhook_port())
+        logger.warning(
+            "[SOLIDUS WEBHOOK READY] port=%s path=%s dest=%s live=True",
+            config.webhook_port(),
+            webhook.PATH,
+            config.dest_chat(),
+        )
+        await catchup.run()
+    finally:
+        if server is not None:
+            server.close()
+        inbox.close()
+
+
+async def _run_once(
+    owner_module: Any, logger: logging.Logger, ledger: Any, source_chat: Optional[int]
+) -> None:
     client = getattr(owner_module, "client", None)
     if client is None:
         raise RuntimeError("Main Telegram client is unavailable")
@@ -698,7 +729,7 @@ async def _run_once(owner_module: Any, logger: logging.Logger, ledger: Any, sour
     relay = Relay(
         client, ledger, logger, chart=chart, registry=lambda: getattr(owner_module, "EMOJI_REGISTRY", None)
     )
-    entity = await client.get_entity(source_chat)
+    entity = await client.get_entity(source_chat) if source_chat is not None else None
     dest_chat = config.dest_chat()
     try:
         dest = await client.get_entity(dest_chat)
@@ -714,6 +745,10 @@ async def _run_once(owner_module: Any, logger: logging.Logger, ledger: Any, sour
         getattr(dest, "title", None),
         chart is not None,
     )
+
+    if source_chat is None:
+        await _run_webhook(owner_module, logger, relay)
+        return
 
     async def on_new_message(event: Any) -> None:
         try:
@@ -760,8 +795,8 @@ def _is_access_error(exc: BaseException) -> bool:
 
 async def run_relay(owner_module: Any, log: logging.Logger, ledger: Any = None) -> None:
     """Run the Solidus relay for the life of the worker. Never raises (except cancellation)."""
-    source_chat = config.source_chat()
-    if source_chat is None:
+    source_chat = None if config.webhook_enabled() else config.source_chat()
+    if source_chat is None and not config.webhook_enabled():
         log.warning("[SOLIDUS RELAY IDLE] SOLIDUS_SOURCE_CHAT is not set; nothing to read")
         return
     while True:

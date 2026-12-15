@@ -29,6 +29,15 @@ def source_chat() -> Optional[int]:
     return _int("SOLIDUS_SOURCE_CHAT")
 
 
+def webhook_enabled() -> bool:
+    """Take alerts straight from TradingView over HTTP instead of an intake chat. Off unless =1."""
+    return os.environ.get("SOLIDUS_WEBHOOK", "").strip() == "1"
+
+
+def webhook_port() -> int:
+    return _int("PORT") or 8080
+
+
 def dest_chat() -> int:
     """The Solidus channel."""
     return _int("SOLIDUS_DEST_CHAT") or -1005611057340

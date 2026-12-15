@@ -34,6 +34,11 @@ def webhook_enabled() -> bool:
     return os.environ.get("SOLIDUS_WEBHOOK", "").strip() == "1"
 
 
+def live_enabled() -> bool:
+    """Post fills, targets and stops when price touches them (live.py). Off unless SOLIDUS_LIVE=1."""
+    return os.environ.get("SOLIDUS_LIVE", "").strip() == "1"
+
+
 def webhook_port() -> int:
     return _int("PORT") or 8080
 

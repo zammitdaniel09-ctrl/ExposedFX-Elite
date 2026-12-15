@@ -35,6 +35,7 @@ from telethon.errors import ChannelPrivateError, FloodWaitError
 
 from telegram_worker import state_store
 from telegram_worker.solidus import config
+from telegram_worker.solidus.ledger import is_final as ledger_is_final
 from telegram_worker.solidus.types import Post, Signal, Update
 
 CATCHUP_FILENAME = "solidus_relay_catchup_v1.json"
@@ -61,6 +62,7 @@ NOT_POSTED = "not_posted"
 POSTED = "posted"
 HANDLED = "handled"  # nothing left to do (ignored, duplicate, stale, recorded only)
 FAILED = "failed"  # the send failed: retry later, the message is not marked as seen
+GONE = "gone"  # live tracker only: the trade is already over
 
 
 def data_dir(owner_module: Any) -> Path:
@@ -155,6 +157,7 @@ class Relay:
         self.pending_dest: dict[str, int] = {}
         self.pending_update_dest: dict[tuple[str, str], int] = {}
         self.chart_fallbacks = 0  # in a row; CHART_ALERT_AFTER of them alert the owner
+        self.version = 0  # goes up with every signal or update handled: the live tracker rereads the ledger
 
     async def db(self, method: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         """One ledger call off the event loop."""
@@ -174,8 +177,24 @@ class Relay:
             if mid and await self.db(self.ledger.seen_source, mid):
                 return HANDLED
             outcome = await self._handle(message, mid, reason)
+            self.version += 1
             if outcome != FAILED and mid:
                 await self.db(self.ledger.mark_source, mid)
+            return outcome
+
+    async def handle_update(self, upd: Update, reason: str, *, final: bool = False) -> str:
+        """An update found by the live price tracker (live.py): POSTED, HANDLED (already posted), FAILED, or
+        GONE when the trade already ended or was cancelled. final: it ends the trade, so what the engine
+        says about the trade afterwards is dropped."""
+        async with self.lock:
+            await self._flush_pending()
+            row = await self.db(self.ledger.trade, upd.ref)
+            if row is None or ledger_is_final(row):
+                return GONE
+            outcome = await self._update(None, 0, upd, reason)
+            if final and outcome != FAILED:
+                await self.db(self.ledger.mark_live_final, upd.ref)
+            self.version += 1
             return outcome
 
     async def _flush_pending(self) -> None:
@@ -380,6 +399,21 @@ class Relay:
         row = await self.db(trade, upd.ref) if callable(trade) else None
         return int(row.tp_hit) if row is not None and row.tp_hit else None
 
+    async def _has_target(self, ref: str) -> bool:
+        if not config.live_enabled():
+            return False
+        row = await self.db(self.ledger.trade, ref)
+        return row is not None and row.tp_hit > 0
+
+    async def _overruled(self, upd: Update) -> bool:
+        """An engine alert the live tracker already decided otherwise: the trade ended, or a cancel of an
+        order that price had filled. Only with the tracker on; a ledger without it (tests) never overrules."""
+        if not config.live_enabled():
+            return False
+        if await self.db(self.ledger.is_live_final, upd.ref):
+            return await self.db(self.ledger.update_status, upd.ref, upd.kind) is None
+        return upd.kind == "cancel" and await self.db(self.ledger.update_status, upd.ref, "fill") is not None
+
     async def _update(self, message: Any, mid: int, upd: Update, reason: str, text: str = "") -> str:
         parent = await self.db(self.ledger.get_signal, upd.ref)
         if parent is None:
@@ -390,6 +424,17 @@ class Relay:
                 upd.kind,
             )
             return HANDLED
+        if message is not None and await self._overruled(upd):
+            self.log.warning(
+                "[SOLIDUS UPDATE OVERRULED] source_msg=%s ref=%s kind=%s live_price_decided=True NOT_POSTED=True",
+                mid,
+                upd.ref,
+                upd.kind,
+            )
+            return HANDLED
+        if message is not None and upd.kind == "sl" and await self._has_target(upd.ref):
+            # The tracker posted a target inside the fill candle, which the engine does not count.
+            upd = Update(upd.ref, "close", upd.price, None)
         if await self.db(self.ledger.signal_status, upd.ref) == FAILED_STATUS:
             # Its signal is still waiting for a retry: hold the update so it follows the signal.
             self.log.warning(
@@ -695,6 +740,7 @@ async def _run_webhook(owner_module: Any, logger: logging.Logger, relay: Relay) 
     directory = data_dir(owner_module)
     inbox = await asyncio.to_thread(webhook.open_inbox, directory)
     server = None
+    tracking: Optional[asyncio.Task[None]] = None
     try:
         catchup = CatchUp(inbox, relay, 0, directory, logger)
         catchup.path = directory / WEBHOOK_CATCHUP_FILENAME
@@ -709,8 +755,15 @@ async def _run_webhook(owner_module: Any, logger: logging.Logger, relay: Relay) 
             webhook.PATH,
             config.dest_chat(),
         )
+        if config.live_enabled():
+            from telegram_worker.solidus import live
+
+            tracking = asyncio.create_task(live.Tracker(relay, logger).run())
         await catchup.run()
     finally:
+        if tracking is not None:
+            tracking.cancel()
+            await asyncio.gather(tracking, return_exceptions=True)
         if server is not None:
             server.close()
         inbox.close()

@@ -60,6 +60,7 @@ _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS updates (ref TEXT NOT NULL, kind TEXT NOT NULL, price REAL, pips REAL,"
     " at REAL NOT NULL, dest_msg_id INTEGER, status TEXT, PRIMARY KEY (ref, kind))",
     "CREATE TABLE IF NOT EXISTS sources (msg_id INTEGER PRIMARY KEY, at REAL NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS live_final (ref TEXT PRIMARY KEY, at REAL NOT NULL)",
 )
 
 
@@ -83,6 +84,7 @@ class TradeRow:
     state: str  # "pending" | "open" | "tp1" | "tp2" | "tp3" | "stopped" | "cancelled"
     stopped_at: Optional[float] = None
     closed_at: Optional[float] = None  # time of the final outcome (TP3, stop or cancel)
+    last_at: Optional[float] = None  # time of the latest update on record
 
 
 def _signal_to_json(sig: Signal) -> str:
@@ -171,6 +173,7 @@ def build_row(
         state=state,
         stopped_at=end[2] if end else None,
         closed_at=closed_at,
+        last_at=max((u[2] for u in updates.values()), default=None),
     )
 
 
@@ -360,6 +363,20 @@ class Ledger:
         start, end = _day_bounds(monday_utc, 7)
         where = "posted_at >= ? AND posted_at < ?" + ("" if include_backfill else _LIVE_ONLY)
         return self._rows(where, (start, end))
+
+    def mark_live_final(self, ref: str) -> None:
+        """The live price tracker ended this trade: the engine's later alerts about it are not posted."""
+        with self._lock:
+            self.db.execute("INSERT OR IGNORE INTO live_final (ref, at) VALUES (?, ?)", (ref, time.time()))
+
+    def is_live_final(self, ref: str) -> bool:
+        with self._lock:
+            return self.db.execute("SELECT 1 FROM live_final WHERE ref = ?", (ref,)).fetchone() is not None
+
+    def active(self, days: int = 7) -> list[TradeRow]:
+        """Posted signals with no final outcome yet (pending or running), oldest first."""
+        rows = self._rows("posted_at >= ? AND status = ?" + _LIVE_ONLY, (time.time() - days * 86400, SENT))
+        return [row for row in rows if not is_final(row)]
 
     def open_trades(self, *, include_backfill: bool = False) -> list[TradeRow]:
         """Filled trades with no final outcome yet (running, including after TP1 or TP2)."""

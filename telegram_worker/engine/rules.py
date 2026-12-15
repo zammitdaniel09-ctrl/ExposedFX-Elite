@@ -64,6 +64,12 @@ def marked_peer_id(peer: Any) -> Optional[int]:
     return int(user_id) if user_id else None
 
 
+def posted_as_group(message: Any, chat_id: int) -> bool:
+    """An admin posting as the group itself has no sender (or the group as its sender)."""
+    senders = (getattr(message, "sender_id", None), marked_peer_id(getattr(message, "from_id", None)))
+    return all(sender in (None, chat_id) for sender in senders)
+
+
 def forward_origins(message: Any) -> set:
     fwd = getattr(message, "fwd_from", None)
     if not fwd:
@@ -178,6 +184,8 @@ class Rules:
             return retired
         if any(self.blocked_sender(m) for m in unit):
             return "blocked_sender"
+        if route.group_posts_only and any(not posted_as_group(m, route.source_chat) for m in unit):
+            return "member_message"
         if any(self.vip_hard_block(m, route) for m in unit):
             return "vip_blocked_source"
         if any(self.loop(m, route) for m in unit):

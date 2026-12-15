@@ -20,6 +20,7 @@ class Route:
     owner_managed: bool = False
     formatter: str = "copy"
     keep_links: bool = False  # route_table keep_links=True: links and @mentions are copied, not filtered
+    group_posts_only: bool = False  # a group chat source: skip what its members write
 
     @classmethod
     def from_legacy(cls, route: Mapping[str, Any], formatter: str = "copy") -> "Route":
@@ -34,6 +35,7 @@ class Route:
             owner_managed=bool(route.get("owner_managed")),
             formatter=formatter,
             keep_links=bool(route.get("keep_links")),
+            group_posts_only=bool(route.get("group_posts_only")),
         )
 
     @property

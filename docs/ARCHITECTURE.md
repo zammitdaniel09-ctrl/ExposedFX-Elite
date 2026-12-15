@@ -59,13 +59,14 @@ post (nothing old is sent, except `history`'s last N, or everything with
 be in both chats. Filters, formatting, replies, edits, restart recovery and the
 replay audit apply automatically. **Remove a route:** delete its line.
 
-### ALT routes (5)
+### ALT routes (6)
 | Route | Source | Relay topic |
 |---|---|---|
 | ALT RELAY 1 | Private Circle G Trades | 2 |
 | ARABIC VIP EN -> RELAY115 | T4T AE Scalping VIP (translated to English) | 115 |
 | NewAccount Topic5246 To Relay7248 | Blackline / 5246 | 7248 B+SCALPING |
 | NewAccount Topic5247 To Relay7250 | Blackline / 5247 | 7250 B+XAU |
+| Elite Circle To Relay7250 | Elite - Circle group (-1002691287413), only posts made as the group itself | 7250 B+XAU |
 | NewAccount Topic5830 To Relay8323 | Blackline / 5830 (whole history, then live) | 8323 |
 
 ### MAIN routes

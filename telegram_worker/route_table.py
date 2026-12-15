@@ -14,6 +14,8 @@ on their next start. REMOVE A ROUTE: delete (or comment out) its line.
         post already in its source, oldest first, then continues live.
     keep_links=True on live(...): the link and @mention filter is off for this route
         (the owner's own channel, whose every post carries its t.me line).
+    group_posts_only=True on relay(...): the source is a group chat; only posts its admins
+        make as the group itself are copied, never its members' messages.
 
 A new route starts at the newest post (nothing old is sent, except history's
 last N); the account must already be a member of both chats. Edits, replies,
@@ -129,9 +131,12 @@ def history(name: str, source: Chat, dest: Chat, last: int = 20) -> RouteSpec:
     return RouteSpec(name, "MAIN", "owner", source_chat, source_topic, dest_chat, dest_topic, options)
 
 
-def relay(name: str, source: Chat, relay_topic: int, from_start: bool = False) -> RouteSpec:
+def relay(
+    name: str, source: Chat, relay_topic: int, from_start: bool = False, group_posts_only: bool = False
+) -> RouteSpec:
     """ALT: copy a provider into a VIP RELAY GROUP topic."""
-    options = (("from_start", True),) if from_start else ()
+    flags = (("from_start", from_start), ("group_posts_only", group_posts_only))
+    options = tuple((key, True) for key, on in flags if on)
     return RouteSpec(name, "ALT", "relay", source[0], source[1], RELAY, relay_topic, options)
 
 
@@ -141,6 +146,8 @@ TABLE: Tuple[RouteSpec, ...] = (
     relay("ARABIC VIP EN -> RELAY115", (-1002211486103, None), 115),  # T4T AE Scalping VIP, translated
     relay("NewAccount Topic5246 To Relay7248", (-1004349952583, 5246), 7248),  # Blackline B+SCALPING
     relay("NewAccount Topic5247 To Relay7250", (-1004349952583, 5247), 7250),  # Blackline B+XAU
+    # 15 Dec 2026: Elite - Circle is a group chat, so only the posts made as the group itself.
+    relay("Elite Circle To Relay7250", (-1002691287413, None), 7250, group_posts_only=True),
     relay("NewAccount Topic5830 To Relay8323", (-1004349952583, 5830), 8323, from_start=True),  # Blackline
     # MAIN: live copies (relay topics and Market Slayers -> VIP)
     live("VIP RELAY Topic2 To VIP1364", (RELAY, 2), (VIP, 1364)),

@@ -81,14 +81,36 @@ class TableTests(unittest.TestCase):
         finally:
             importlib.reload(routes)
 
-    def test_alt_routes_are_the_five_relay_feeds(self):
+    def test_alt_routes_are_the_six_relay_feeds(self):
         alt = route_table.routes("ALT")
-        self.assertEqual(len(alt), 5)
+        self.assertEqual(len(alt), 6)
         self.assertEqual({r["dest_chat"] for r in alt}, {RELAY})
-        self.assertEqual(sorted(r["dest_topic"] for r in alt), [2, 115, 7248, 7250, 8323])
+        self.assertEqual(sorted(r["dest_topic"] for r in alt), [2, 115, 7248, 7250, 7250, 8323])
         self.assertEqual(
             set(alt[0]), {"name", "source_chat", "source_topic", "dest_chat", "dest_topic", "path"}
         )
+
+    def test_elite_circle_copies_only_what_the_group_itself_posts(self):
+        from telegram_worker.engine.model import Route
+        from telegram_worker.engine.rules import Rules
+
+        legacy = route_table.one("Elite Circle To Relay7250").as_dict()
+        self.assertEqual((legacy["source_chat"], legacy["dest_topic"]), (-1002691287413, 7250))
+        route, rules = Route.from_legacy(legacy), Rules()
+        other = Route.from_legacy(route_table.one("ALT RELAY 1").as_dict())
+
+        def message(**extra):
+            values = dict(
+                id=1, message="GOLD SELL NOW", entities=None, media=None, fwd_from=None, from_id=None
+            )
+            return types.SimpleNamespace(**{**values, "sender_id": None, **extra})
+
+        for mine in (message(), message(sender_id=-1002691287413)):
+            self.assertIsNone(rules.skip_reason([mine], route))
+        member = types.SimpleNamespace(user_id=8117301621)
+        for theirs in (message(sender_id=8117301621), message(from_id=member)):
+            self.assertEqual(rules.skip_reason([theirs], route), "member_message")
+            self.assertIsNone(rules.skip_reason([theirs], other), "other sources are unchanged")
 
     def test_side_routes_and_lookup(self):
         self.assertEqual(route_table.one("SamGtrades To Exposed VIP").source_chat, -1004281603170)

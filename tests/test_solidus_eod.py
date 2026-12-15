@@ -241,7 +241,7 @@ class Caption(unittest.TestCase):
     def test_empty_day(self) -> None:
         text, entities = self.build([], dt.datetime(2026, 12, 14, 0, 5, tzinfo=UTC))
         self.assertIn("Sun 13 Dec 2026", text)
-        self.assertIn("No signals from the engine that day.", text)
+        self.assertIn("No signals posted that day.", text)
         self.assertNotIn("Net", text)
         self.assertTrue(text.endswith("Engine results. Not financial advice.\n⭐ t.me/SolidusEngine"))
 
@@ -360,7 +360,7 @@ class Picture(unittest.TestCase):
             png = eod.render_png([], dt.date(2026, 12, 13), True)
         self.assertTrue(png.startswith(b"\x89PNG"))
         self.assertEqual(png_size(png), (2000, eod.EMPTY_HEIGHT))
-        self.assertIn("No signals from the engine that day.", seen.texts)
+        self.assertIn("No signals posted that day.", seen.texts)
         self.assertEqual(len([t for t in seen.texts if t.startswith("No signals")]), 1)
 
     def test_more_than_8_filled_shows_8_and_a_more_line(self) -> None:

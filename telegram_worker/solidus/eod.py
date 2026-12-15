@@ -184,7 +184,7 @@ def build_caption(
     out.add(f"SOLIDUS · {title_text(final)}", MessageEntityBold)
     out.add(f"\n{day_label(day)} · XAUUSD\n\n")
     if not rows:
-        out.add("No signals from the engine " + ("that day" if complete else "so far today") + ".\n\n")
+        out.add("No signals posted " + ("that day" if complete else "so far today") + ".\n\n")
     else:
         t = totals(rows)
         lines = [
@@ -260,7 +260,7 @@ def _empty_png(cards: Any, day: dt.date, complete: bool, final: bool) -> bytes:
     cards.draw_topbar(img, f"{title_text(final)}  ·  {day_label(day)}")
     mid = (cards.TOP_Y + 40 + img.height - cards.FOOTER_FROM_BOTTOM - 20) // 2
     when = "that day." if complete else ("today." if final else "so far today.")
-    sentence = "No signals from the engine " + when
+    sentence = "No signals posted " + when
     cards.draw_text(img, (img.width // 2, mid), sentence, size=cards.LEAD, anchor="mm")
     cards.draw_footer(img, FOOTER, right="")
     return cards.to_png(img)

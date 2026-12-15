@@ -122,7 +122,7 @@ def build_session_open(now_utc: dt.datetime, ledger: Any, session: str) -> Optio
 
     lines = [f"{{SESSION}} **{label} SESSION OPEN**", ""]
     if not today and not open_rows:
-        lines.append("No signals yet today.")
+        lines.append("No signals posted yet today.")
     else:
         lines.append(f"**Signals today:** {len(today)}")
         lines.append(f"**Open trades:** {len(open_rows)}")
@@ -186,7 +186,7 @@ def build_week_recap(now_utc: dt.datetime, ledger: Any) -> Optional[Post]:
 
     lines = [f"{{WEEK}} **WEEK RECAP · {config.SYMBOL} 3m**", f"__{RESULTS_LABEL}__", _week_range(monday), ""]
     if not rows:
-        lines.append("The engine printed no signals this week.")
+        lines.append("No signals posted this week.")
     else:
         filled = [row for row in rows if _filled(row)]
         reached = [row for row in rows if _tp(row) >= 1]

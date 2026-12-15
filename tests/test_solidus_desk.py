@@ -119,7 +119,7 @@ class SessionOpenTests(unittest.TestCase):
 
     def test_quiet_day_says_so_without_invented_numbers(self):
         post = desk.build_session_open(self.now, FakeLedger(), "london")
-        self.assertIn("No signals yet today.", post.text)
+        self.assertIn("No signals posted yet today.", post.text)
         self.assertNotIn("Open trades", post.text)
         assert_numbers_from(self, post.text, [3])
 
@@ -211,7 +211,7 @@ class WeekRecapTests(unittest.TestCase):
 
     def test_empty_week(self):
         post = desk.build_week_recap(self.now, FakeLedger())
-        self.assertIn("The engine printed no signals this week.", post.text)
+        self.assertIn("No signals posted this week.", post.text)
         self.assertIn("Engine results, all signals counted", post.text)
         assert_numbers_from(self, post.text, [3, 14, 18, 2026])
 

@@ -35,7 +35,7 @@ from .model import Plan, Route, Send, Skip
 from .plan import Planner
 from .render import Rendered
 from .replies import reply_parent_ids, reply_target
-from .rules import is_real_media, text_of
+from .rules import is_real_media, text_of, wants_preview
 
 log = logging.getLogger("imperium-worker")
 TRANSIENT = (
@@ -379,7 +379,7 @@ class Deliverer:
             formatting_entities=rendered.entities,
             parse_mode=None,
             reply_to=plan.reply_to,
-            link_preview=True,
+            link_preview=wants_preview(unit[0], route.keep_links),
         )
 
     async def _send_file(

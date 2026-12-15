@@ -218,9 +218,20 @@ def worker_functions(*names, **extra):
 
 
 class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
-    def test_the_seed_is_configured_for_the_new_route_only(self):
+    def test_the_seeds_are_configured_and_each_topic_has_one_feed(self):
         source = (ROOT / "telegram_worker/worker_fixed.py").read_text(encoding="utf-8")
-        self.assertIn('TOPIC_SEEDS = {"Private Live 3838973021 To 10877": 50}', source)
+        seeds = next(
+            ast.literal_eval(n.value)
+            for n in TREE.body
+            if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOPIC_SEEDS"
+        )
+        self.assertEqual(
+            seeds, {"Private Live 3838973021 To 10877": 50, "Solidus Channel To 5980 Topic8": 500}
+        )
+        for name in seeds:  # a seed clears its topic: nothing else may feed it
+            spec = route_table.one(name)
+            feeds = [r for r in route_table.TABLE if r.identity[2:] == spec.identity[2:]]
+            self.assertEqual(feeds, [spec])
         self.assertIn("owner_module.TOPIC_SEED_TASKS = start_topic_seeds()", source)
 
     async def test_start_topic_seeds_starts_the_seed_or_opens_the_gate(self):

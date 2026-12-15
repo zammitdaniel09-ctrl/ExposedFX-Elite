@@ -35,6 +35,9 @@ class TableTests(unittest.TestCase):
         self.assertNotIn("strict_source_topic", whole)
         hist = route_table.history("Hist", (VIP, 9001), (route_table.MARKET_MAKERS, 99), last=30).as_dict()
         self.assertEqual((hist["path"], hist["owner_managed"], hist["backfill"]), ("owner", True, 30))
+        self.assertNotIn("keep_links", whole)
+        kept = route_table.live("Kept", (-1001, None), (VIP, 9002), keep_links=True).as_dict()
+        self.assertIs(kept["keep_links"], True)
         alt = route_table.relay("Feed", (-1002, 7), 9003).as_dict()
         self.assertEqual((alt["dest_chat"], alt["dest_topic"], alt["path"]), (RELAY, 9003, "relay"))
 
@@ -51,7 +54,6 @@ class TableTests(unittest.TestCase):
                 (VIP, 10877, route_table.GROUP_5980, 2, 50),
                 (VIP, 1364, route_table.GROUP_5980, 4, 50),
                 (VIP, 12161, route_table.GROUP_5980, 6, 50),
-                (VIP, 12289, route_table.GROUP_5980, 8, 50),
             ),
         )
 
@@ -65,13 +67,13 @@ class TableTests(unittest.TestCase):
                 self.assertEqual(
                     [r["name"] for r in importlib.reload(routes).ROUTES],
                     [
+                        "Solidus Channel To 5980 Topic8",
                         "Owner VIP1364 To Partner28",
                         "Owner VIP10877 To Partner8",
                         "Owner VIP12161 To Partner24",
                         "Owner VIP10877 To 5980 Topic2",
                         "Owner VIP1364 To 5980 Topic4",
                         "Owner VIP12161 To 5980 Topic6",
-                        "Owner VIP12289 To 5980 Topic8",
                     ],
                 )
             with patch.dict(os.environ, {"DISABLE_PROVIDER_ROUTES": "1"}):
@@ -97,6 +99,14 @@ class TableTests(unittest.TestCase):
         self.assertEqual(starts, ["Relay8323 To VIP12289", "NewAccount Topic5830 To Relay8323"])
         with self.assertRaises(KeyError):
             route_table.one("No Such Route")
+
+    def test_only_the_solidus_channel_feeds_5980_topic_8_and_keeps_its_links(self):
+        into = [r for r in route_table.TABLE if (r.dest_chat, r.dest_topic) == (route_table.GROUP_5980, 8)]
+        self.assertEqual([r.name for r in into], ["Solidus Channel To 5980 Topic8"])
+        self.assertEqual((into[0].source_chat, into[0].source_topic), (route_table.SOLIDUS_CHANNEL, None))
+        self.assertEqual(
+            [r.name for r in route_table.TABLE if r.option("keep_links")], ["Solidus Channel To 5980 Topic8"]
+        )
 
     def test_validate_refuses_mistakes(self):
         ok = RouteSpec("ok", "MAIN", "intake", RELAY, 2, VIP, 1364)

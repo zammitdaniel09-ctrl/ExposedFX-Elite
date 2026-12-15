@@ -19,6 +19,7 @@ class Route:
     loop_guard_peers: frozenset = frozenset()
     owner_managed: bool = False
     formatter: str = "copy"
+    keep_links: bool = False  # route_table keep_links=True: links and @mentions are copied, not filtered
 
     @classmethod
     def from_legacy(cls, route: Mapping[str, Any], formatter: str = "copy") -> "Route":
@@ -32,6 +33,7 @@ class Route:
             loop_guard_peers=frozenset(int(p) for p in route.get("loop_guard_peers") or ()),
             owner_managed=bool(route.get("owner_managed")),
             formatter=formatter,
+            keep_links=bool(route.get("keep_links")),
         )
 
     @property

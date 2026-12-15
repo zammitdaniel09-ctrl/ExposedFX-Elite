@@ -76,7 +76,8 @@ replay audit apply automatically. **Remove a route:** delete its line.
 | engine intake | relay 8323 | VIP EXTRA PARTNER [ 5 ] (12289) (whole history, then live) | copy |
 | owner routes (`owner_routes.py`) | relay 7250 | VIP EXTRA PARTNER [ 4 ] (12161) | copy |
 | owner routes | VIP 1364 / 10877 / 12161 | ᴍᴀʀᴋᴇᴛ ᴍᴀᴋᴇʀꜱ 28 / 8 / 24 | copy |
-| owner routes | VIP 10877 / 1364 / 12161 / 12289 | group 5980569559 topics 2 / 4 / 6 / 8 (last 50, then live) | copy |
+| owner routes | VIP 10877 / 1364 / 12161 | group 5980569559 (S2MARKETS) topics 2 / 4 / 6 (last 50, then live) | copy |
+| engine intake | Solidus channel (-1005611057340) | group 5980569559 topic 8, PARTNER 4 (cleared, whole history, then live; replaced VIP 12289 on 15 Dec 2026) | copy, links kept (`keep_links=True`) |
 | `samgtrades_relay.py` | Signals \| SamGtrades | Exposed \| VIP | house library format; signals as one chart photo |
 
 Relay 7248 (Blackline B+SCALPING) still receives ALT's copies but feeds no VIP topic
@@ -90,7 +91,7 @@ live as soon as its own import is done (`[OWNER BACKFILLS COMPLETE]` after the l
 then its name and N to `TOPIC_SEEDS` in `worker_fixed.py`. On the next start
 `engine/topic_seed.py` deletes every post in the destination topic
 (`engine/topic_reset.py`), copies the source's last N posts the route would send,
-oldest first, then lets that route go live; until then (at most 5 minutes) the
+oldest first, then lets that route go live; until then (at most 9 minutes) the
 intake holds that route's live posts. Both steps save their result on the volume
 (`topic_reset_*`, `topic_seed_*`), so a restart never repeats them. The reset's own
 deletions never reach the delete mirror, so copies made from the cleared topic

@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, MutableMapping, Optional, Sequence, Set, Tuple
 
 from .model import entity_keys
-from .rules import is_real_media, text_of
+from .rules import is_real_media, text_of, wants_preview
 
 log = logging.getLogger("engine-mirror")
 Route = Dict[str, Any]
@@ -165,7 +165,7 @@ class Mirror:
                     text or "",
                     formatting_entities=(entities if text else None),
                     parse_mode=None,
-                    link_preview=True,
+                    link_preview=wants_preview(message, bool(route.get("keep_links"))),
                 )
                 log.warning(
                     "[EDIT PROPAGATED IN PLACE] %s depth=%s route=%s source_msg=%s dest_msg=%s dest=%s_%s",

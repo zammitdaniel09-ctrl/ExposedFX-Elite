@@ -43,6 +43,11 @@ def is_real_media(message: Any) -> bool:
     return bool(media) and not isinstance(media, MessageMediaWebPage)
 
 
+def wants_preview(message: Any, keep_links: bool) -> bool:
+    """A route that keeps links shows a link preview only where the source post does."""
+    return not keep_links or isinstance(getattr(message, "media", None), MessageMediaWebPage)
+
+
 def marked_peer_id(peer: Any) -> Optional[int]:
     """PeerChannel/PeerChat -> the marked id used by routes (-100...)."""
     if peer is None:
@@ -177,7 +182,7 @@ class Rules:
             return "vip_blocked_source"
         if any(self.loop(m, route) for m in unit):
             return "forward_loop"
-        if any(self.blocked_content(m) for m in unit):
+        if not route.keep_links and any(self.blocked_content(m) for m in unit):
             return "mention_or_link"
         if not any(text_of(m) or is_real_media(m) for m in unit):
             return "empty_unsupported"

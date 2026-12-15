@@ -22,6 +22,8 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from telethon.errors import FloodWaitError
 
+from telegram_worker.state_store import SENDS
+
 from . import topic_reset
 from .intake import units_of
 
@@ -29,7 +31,9 @@ log = logging.getLogger("engine-topic-seed")
 FETCH_LIMIT = 500  # newest source posts read to find the last N sendable ones
 SEND_ATTEMPTS = 3
 PAUSE_SECONDS = 1.0  # between posts: 50 sends in a burst invite a flood wait
-GATE_TIMEOUT_SECONDS = 300.0  # the intake never holds a live post longer than this
+# The intake never holds a live post longer than this: long enough for a whole-history seed of
+# about 100 posts, and under MAIN's 10-minute rule so a held post is still sent.
+GATE_TIMEOUT_SECONDS = 540.0
 Sleep = Callable[[float], Awaitable[Any]]
 Deliver = Callable[[Dict[str, Any], List[Any]], Awaitable[bool]]
 Sendable = Callable[[Dict[str, Any], List[Any]], bool]
@@ -58,8 +62,9 @@ async def last_units(client: Any, route: Dict[str, Any], last: int, sendable: Se
 async def deliver_with_retry(deliver: Deliver, route: Dict[str, Any], unit: List[Any], sleep: Sleep) -> bool:
     for attempt in range(1, SEND_ATTEMPTS + 1):
         try:
-            if await deliver(route, unit):
-                return True
+            async with SENDS.sending():  # a shutdown waits until a sent copy is recorded: never sent twice
+                if await deliver(route, unit):
+                    return True
         except asyncio.CancelledError:
             raise
         except FloodWaitError as exc:

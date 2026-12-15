@@ -706,9 +706,15 @@ def exact_downstream_routes(source_chat, source_topic):
     ]
 
 
+def keeps_links(chat_id):
+    """Every route from this chat copies links (route_table keep_links=True)."""
+    routes = [route for route in ROUTES if int(route["source_chat"]) == int(chat_id)]
+    return bool(routes) and all(route.get("keep_links") for route in routes)
+
+
 def edit_blocked(chat_id, message):
     """Edits the live rules would not deliver are not passed on."""
-    if has_username_mention(message):
+    if has_username_mention(message) and not keeps_links(chat_id):
         log_username_filter_main([message], "edited_event", source_chat=chat_id, source_topic=None)
         return True
     if should_hard_block_sender(message, "edit_handler"):
@@ -863,7 +869,9 @@ def intake_pending(route, unit):
 # Owner request 16 Nov 2026: VIP topic 10877 is cleared, gets the last 50
 # Market Slayers posts, then Market Slayers live (engine/topic_seed.py, runs
 # once). Until the seed is done the intake holds that route's live posts.
-TOPIC_SEEDS = {"Private Live 3838973021 To 10877": 50}
+# 15 Dec 2026: 5980 topic 8 is cleared and gets the Solidus channel's whole history
+# (500 = everything the seed reads; the channel has about 90 posts), then live.
+TOPIC_SEEDS = {"Private Live 3838973021 To 10877": 50, "Solidus Channel To 5980 Topic8": 500}
 SEED_GATES = {name: asyncio.Event() for name in TOPIC_SEEDS}
 
 

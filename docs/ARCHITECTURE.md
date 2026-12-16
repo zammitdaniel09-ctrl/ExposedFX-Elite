@@ -8,6 +8,7 @@ Last verified: 4 Nov 2026. Keep this file in step with `tests/test_live_route_co
 |---|---|---|---|---|
 | `imperium-telegram-worker` (MAIN) | `main` | `python -m telegram_worker.worker_fixed` | KratosFX (premium, custom emoji) | `/app/data` |
 | `imperium-telegram-worker-alt` (ALT) | `main` | `python -m telegram_worker.alt_worker` | "new account" | `/data-alt` |
+| `imperium-telegram-worker-malta` (MALTA) | `main` | `python -m telegram_worker.account_worker` | the owner's Maltese number (16 Dec 2026) | `/data-malta` |
 | `ExposedFX-Elite` (server) | `main` | `python server/main.py` | none (FastAPI for MT5) | none |
 | `exposedfx-clean-signal-forwarder` | `main` | — | — | offline by owner |
 | `exposedfx-ai-signal-formatter` | `main` | — | — | offline by owner |
@@ -16,8 +17,11 @@ Deploys never overlap (`overlapSeconds=0`), so a session is never used by two
 containers at once. One codebase on `main` serves both accounts; Railway watch
 paths decide who restarts:
 
-- MAIN: `**` except `telegram_worker/alt_*.py`, `tests/test_alt_*.py` and this
-  file (`/**` never matched in Railway's matcher; `**` does).
+- MAIN: `**` except `telegram_worker/alt_*.py`, `telegram_worker/account_*.py`,
+  `tests/**`, `docs/**`, `scripts/**`, `archive/**` and `.github/**` (`/**` never
+  matched in Railway's matcher; `**` does).
+- MALTA: ALT's list with `account_worker.py` instead of `alt_*.py`
+  (`MALTA_WATCH_PATHS` in `scripts/check_forwarding_contracts.py`).
 - ALT: `telegram_worker/alt_*.py`, `telegram_worker/engine/**`,
   `permanent_delivery_errors.py`, `owner_forwarding_policy.py`,
   `health_monitor.py`, `liveness.py`, `log_setup.py`, `__init__.py`,
@@ -294,6 +298,23 @@ keeps its own), `VERIFY_DEST_TOPICS_ON_START`, `VERIFY_ROUTE_TITLES`,
 `VIP7_REBUILD_FETCH_LIMIT`, `ALLOW_VIP_TOPIC_MOVE_LAST50_V1`,
 `VIP7_REBUILD_FROM_RELAY508_ONCE`, `FASTVIP2_WATCHDOG_LIMIT`,
 `FASTVIP2_WATCHDOG_CONCURRENCY`, `FAST_VIP_FETCH_CONCURRENCY`.
+
+## Extra accounts (`account_worker.py`)
+
+One service per account, all running the same file; the service's variables say
+which account it is (`ACCOUNT_NAME`, `ACCOUNT_USER_ID`, `ACCOUNT_SESSION_STRING`).
+`API_ID` and `API_HASH` are references to ALT's. Without a login the service
+waits; without routes it only keeps the account online. A login that belongs to
+another account is refused.
+
+- **Log in (or again, after "logged out of Telegram" in the log):** the owner
+  runs the login page on his PC (`Projects/telegram-login`, outside this repo)
+  and scans a QR code. It writes the two login variables, which restarts the
+  service.
+- **First route for an account:** add `"MALTA": ("intake",)` to `WORKERS` in
+  `route_table.py`, give `live(...)` a `worker` option, and allow the name in
+  `check_routes()`. Then each route is one line, as for MAIN. Changing
+  `route_table.py` restarts every worker.
 
 ## Obsolete ALT variables (safe to delete in Railway)
 

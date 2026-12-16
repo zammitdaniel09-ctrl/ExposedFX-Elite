@@ -36,6 +36,8 @@ ALT_WATCH_PATHS = (
     "/requirements.txt",
     "/.python-version",
 )
+# The same for imperium-telegram-worker-malta, which runs account_worker.py.
+MALTA_WATCH_PATHS = ("/telegram_worker/account_worker.py",) + ALT_WATCH_PATHS[1:]
 
 
 def require(condition, reason):
@@ -120,17 +122,17 @@ def imported_modules(start):
     return seen
 
 
-def check_alt_watch_paths():
-    modules = imported_modules("telegram_worker.alt_worker")
-    require("telegram_worker.engine.intake" in modules, "ALT import scan found no engine")
+def check_watch_paths(worker, module, patterns):
+    modules = imported_modules(module)
+    require("telegram_worker.engine.intake" in modules, f"{worker} import scan found no engine")
     for name in sorted(modules):
         path = "/" + module_path(name).relative_to(ROOT).as_posix()
         require(
-            any(fnmatch.fnmatchcase(path, pattern) for pattern in ALT_WATCH_PATHS),
-            f"ALT imports {path}, which no ALT watch path covers: add it to ALT_WATCH_PATHS and to "
-            "Railway (ALT service, Settings, Watch Paths), or ALT keeps running the old code",
+            any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns),
+            f"{worker} imports {path}, which no {worker} watch path covers: add it to {worker}_WATCH_PATHS "
+            f"and to Railway ({worker} service, Settings, Watch Paths), or {worker} keeps running the old code",
         )
-    print(f"PASS: ALT redeploys on changes to all {len(modules)} modules it imports")
+    print(f"PASS: {worker} redeploys on changes to all {len(modules)} modules it imports")
 
 
 def check_worker_invariants():
@@ -158,7 +160,8 @@ if __name__ == "__main__":
         check_syntax()
         check_routes()
         check_worker_invariants()
-        check_alt_watch_paths()
+        check_watch_paths("ALT", "telegram_worker.alt_worker", ALT_WATCH_PATHS)
+        check_watch_paths("MALTA", "telegram_worker.account_worker", MALTA_WATCH_PATHS)
     except (AssertionError, SyntaxError, ValueError, OSError) as exc:
         print(f"FAIL: {type(exc).__name__}: {exc}", file=sys.stderr)
         raise SystemExit(1)

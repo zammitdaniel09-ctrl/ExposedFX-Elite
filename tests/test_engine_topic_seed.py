@@ -120,6 +120,67 @@ class SeedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.sent, client.deletes), ([], []), "no second clear, no second seed")
         self.assertIn("[TOPIC SEED SKIPPED]", logs.output[0])
 
+    async def test_a_second_clear_wipes_the_topic_again_and_resends_posts_already_copied(self):
+        await self.run_seed(Client([post(1), post(2)]))  # the first clear and seed, long done
+        for saved in Path(self.tmp.name).glob("topic_seed_*"):  # as if another source seeds it now
+            saved.unlink()
+        key = f"{SOURCE}:%s:{VIP}:{TOPIC}"
+        copied = {key % 2: 20001, key % 3: [20002, 20003], f"-5:9:{VIP}:{TOPIC}": 20004}
+        kept = {f"{SOURCE}:3:{VIP}:8": 7, f"{SOURCE}:3:-1:{TOPIC}": 8, f"-5:{TOPIC}:{VIP}:1": 9}
+        ledger = {**copied, **kept}
+        client = Client([post(i) for i in range(1, 6)], topic_posts=[topic_post(20001), topic_post(20004)])
+        self.sent.clear()
+
+        async def again():
+            return await topic_seed.clear_then_seed(
+                client,
+                ROUTE,
+                3,
+                self.tmp.name,
+                self.deliver,
+                lambda route, unit: key % unit[0].id not in ledger,
+                asyncio.Event(),
+                self.sleep,
+                clear=2,
+                message_map=ledger,
+            )
+
+        result = await again()
+        self.assertEqual(client.deletes, [(VIP, [20001, 20004])])
+        self.assertEqual(self.sent, [[3], [4], [5]], "post 3 had a copy before the clear: sent again")
+        self.assertEqual((result["handled"], ledger), (3, kept), "only this topic's copies are forgotten")
+        client.topic = {20009: topic_post(20009)}
+        self.assertIsNone(await again(), "a restart neither clears nor seeds again")
+        self.assertEqual((len(client.deletes), len(self.sent), len(client.topic)), (1, 3, 1))
+
+    async def test_a_restart_in_the_middle_finishes_the_same_posts_and_adds_no_older_ones(self):
+        done = set()
+
+        async def dies_after_two(route, unit):
+            if len(done) == 2:
+                raise asyncio.CancelledError
+            done.add(unit[0].id)
+            return await SeedTests.deliver(self, route, unit)
+
+        async def run(posts):
+            await topic_seed.seed_once(
+                Client(posts),
+                ROUTE,
+                4,
+                self.tmp.name,
+                self.deliver,
+                lambda route, unit: unit[0].id not in done,
+                self.sleep,
+            )
+
+        self.deliver = dies_after_two
+        with self.assertRaises(asyncio.CancelledError):
+            await run([post(i) for i in range(1, 10)])
+        self.assertEqual(self.sent, [[6], [7]])
+        del self.deliver
+        await run([post(i) for i in range(1, 11)])
+        self.assertEqual(self.sent, [[6], [7], [8], [9], [10]], "and the post made meanwhile")
+
     async def test_albums_are_one_post_and_a_cut_off_album_is_dropped(self):
         source = [post(1, grouped=7), post(2, grouped=7), post(3), post(4, grouped=8), post(5, grouped=8)]
         await self.run_seed(Client(source), last=2)
@@ -225,28 +286,29 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
             for n in TREE.body
             if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOPIC_SEEDS"
         )
-        self.assertEqual(
-            seeds, {"Private Live 3838973021 To 10877": 50, "Solidus Channel To 5980 Topic8": 500}
-        )
-        # A seed clears its topic, so nothing else may feed it. One exception, the owner's choice of
-        # 16 Dec 2026: Gotham FX also feeds 5980 topic 8 (its seed finished on 15 Dec and never runs again).
-        also = {"Solidus Channel To 5980 Topic8": ["Gotham FX To 5980 Topic8"]}
+        self.assertEqual(seeds, {"Private Live 3838973021 To 10877": 50, "Gotham FX To 5980 Topic8": 20})
+        self.assertIn('TOPIC_CLEARS = {"Gotham FX To 5980 Topic8": 2}', source)
+        # A seed clears its topic, so nothing else should feed it. One exception: the Solidus channel
+        # also feeds 5980 topic 8; its posts wait for the seed too (seed_gate).
+        also = {"Gotham FX To 5980 Topic8": ["Solidus Channel To 5980 Topic8"]}
         for name in seeds:
             spec = route_table.one(name)
             feeds = [r.name for r in route_table.TABLE if r.identity[2:] == spec.identity[2:]]
-            self.assertEqual(feeds, [name, *also.get(name, [])])
+            self.assertEqual(feeds, [*also.get(name, []), name])
         self.assertIn("owner_module.TOPIC_SEED_TASKS = start_topic_seeds()", source)
 
     async def test_start_topic_seeds_starts_the_seed_or_opens_the_gate(self):
         started = []
 
-        async def fake_clear_then_seed(*args):
-            started.append(args)
+        async def fake_clear_then_seed(*args, **options):
+            started.append((args, options))
 
         gate = asyncio.Event()
         ns = worker_functions(
             "start_topic_seeds",
             TOPIC_SEEDS={ROUTE["name"]: 50},
+            TOPIC_CLEARS={ROUTE["name"]: 2},
+            message_map="map",
             SEED_GATES={ROUTE["name"]: gate},
             fast_vip_routes=lambda: [ROUTE],
             client="client",
@@ -259,7 +321,11 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
         try:
             tasks = ns["start_topic_seeds"]()
             await asyncio.gather(*tasks)
-            self.assertEqual(started, [("client", ROUTE, 50, "data", "deliver", "pending", gate)])
+            expected = ("client", ROUTE, 50, "data", "deliver", "pending", gate)
+            self.assertEqual(started, [(expected, {"clear": 2, "message_map": "map"})])
+            ns["TOPIC_CLEARS"].clear()
+            await asyncio.gather(*ns["start_topic_seeds"]())
+            self.assertEqual(started[-1][1]["clear"], 1)
             self.assertFalse(gate.is_set(), "the seed opens it")
             ns["fast_vip_routes"] = lambda: []
             self.assertEqual(ns["start_topic_seeds"](), [])
@@ -267,7 +333,7 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
         finally:
             topic_seed.clear_then_seed = original
 
-    async def test_only_the_seeded_route_waits_for_the_gate(self):
+    async def test_only_routes_into_the_seeded_topic_wait_for_the_gate(self):
         sent = []
 
         async def fast_vip_deliver_route(route, unit, skip_permanent_errors=False):
@@ -278,17 +344,20 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
         ns = worker_functions(
             "live_deliver",
             "intake_deliver",
+            "seed_gate",
             SEED_GATES={ROUTE["name"]: gate},
             fast_vip_deliver_route=fast_vip_deliver_route,
         )
-        topic9 = {**ROUTE, "name": "Private Live 3838973021 To 9", "dest_topic": 9}  # another route
+        topic9 = {**ROUTE, "name": "Private Live 3838973021 To 9", "dest_topic": 9}  # another topic
+        shares = {**ROUTE, "name": "Another source To 10877", "source_chat": -5}  # the same topic
+        ns["fast_vip_routes"] = lambda: [topic9, shares, ROUTE]
         self.assertTrue(await ns["intake_deliver"](topic9, [post(1)], "live"))
-        held = asyncio.create_task(ns["intake_deliver"](ROUTE, [post(1)], "live"))
+        held = [asyncio.create_task(ns["intake_deliver"](r, [post(1)], "live")) for r in (ROUTE, shares)]
         await asyncio.sleep(0)
         self.assertEqual(sent, [(topic9["name"], True)])
         gate.set()
-        self.assertTrue(await held)
-        self.assertEqual(sent[-1], (ROUTE["name"], True))
+        self.assertEqual(await asyncio.gather(*held), [True, True])
+        self.assertEqual(sent[1:], [(ROUTE["name"], True), (shares["name"], True)])
 
     async def test_a_resets_own_deletions_never_reach_the_delete_mirror(self):
         mirrored = []

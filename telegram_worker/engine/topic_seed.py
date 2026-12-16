@@ -18,7 +18,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, MutableMapping, Optional
 
 from telethon.errors import FloodWaitError
 
@@ -97,7 +97,16 @@ async def seed_once(
     if path.exists():
         log.warning("[TOPIC SEED SKIPPED] route=%s already_done=True", route.get("name"))
         return None
-    units = await last_units(client, route, last, sendable)
+    # A restart in the middle must finish the same N posts, not pick N more: the first one is saved.
+    started = path.with_name(f"{path.stem}_started.json")
+    if started.exists():
+        first = int(json.loads(started.read_text(encoding="utf-8"))["first"])
+        units = await last_units(client, route, FETCH_LIMIT, sendable)
+        units = [unit for unit in units if int(unit[0].id) >= first]
+    else:
+        units = await last_units(client, route, last, sendable)
+        if units:
+            started.write_text(json.dumps({"first": int(units[0][0].id)}), encoding="utf-8")
     handled: List[int] = []
     failed: List[List[int]] = []
     for index, unit in enumerate(units):
@@ -140,12 +149,17 @@ async def clear_then_seed(
     sendable: Sendable,
     gate: asyncio.Event,
     sleep: Sleep = asyncio.sleep,
+    clear: int = 1,
+    message_map: Optional[MutableMapping[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Reset the route's destination topic once, then seed it once. Never raises; opens `gate` at the end."""
+    """Reset the route's destination topic once, then seed it once. Never raises; opens `gate` at the end.
+    clear=2 is for a topic that was reset before (see topic_reset.py)."""
     chat, topic = int(route["dest_chat"]), int(route["dest_topic"])
     try:
-        await topic_reset.reset_when_ready(client, chat, topic, data_dir, sleep=sleep)
-        if not topic_reset.state_path(data_dir, chat, topic).exists():
+        await topic_reset.reset_when_ready(
+            client, chat, topic, data_dir, sleep=sleep, clear=clear, message_map=message_map
+        )
+        if not topic_reset.state_path(data_dir, chat, topic, clear).exists():
             # The reset failed (already reported); seeding now would mix old and new posts.
             # The next start retries the reset, then seeds.
             log.error("[TOPIC SEED SKIPPED] route=%s reset_not_done=True", route.get("name"))

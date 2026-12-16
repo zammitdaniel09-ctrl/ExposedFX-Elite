@@ -868,10 +868,20 @@ def intake_pending(route, unit):
 # Owner request 16 Nov 2026: VIP topic 10877 is cleared, gets the last 50
 # Market Slayers posts, then Market Slayers live (engine/topic_seed.py, runs
 # once). Until the seed is done the intake holds that route's live posts.
-# 15 Dec 2026: 5980 topic 8 is cleared and gets the Solidus channel's whole history
-# (500 = everything the seed reads; the channel has about 90 posts), then live.
-TOPIC_SEEDS = {"Private Live 3838973021 To 10877": 50, "Solidus Channel To 5980 Topic8": 500}
+# 16 Dec 2026: 5980 topic 8 (PARTNER 4) is cleared and gets the last 20 Gotham FX posts, then live.
+TOPIC_SEEDS = {"Private Live 3838973021 To 10877": 50, "Gotham FX To 5980 Topic8": 20}
+# Which clear of its topic a seed needs, when not the first: topic 8 was cleared on 15 Dec 2026 too.
+TOPIC_CLEARS = {"Gotham FX To 5980 Topic8": 2}
 SEED_GATES = {name: asyncio.Event() for name in TOPIC_SEEDS}
+
+
+def seed_gate(route):
+    """The gate of the seed that fills this route's topic: every route into it waits for the seed."""
+    topic = (route.get("dest_chat"), route.get("dest_topic"))
+    for other in fast_vip_routes():
+        if other.get("name") in SEED_GATES and (other.get("dest_chat"), other.get("dest_topic")) == topic:
+            return SEED_GATES[other["name"]]
+    return None
 
 
 async def live_deliver(route, unit):
@@ -882,7 +892,7 @@ async def live_deliver(route, unit):
 async def intake_deliver(route, unit, reason):
     from telegram_worker.engine.topic_seed import wait_for_gate
 
-    await wait_for_gate(SEED_GATES.get(route.get("name")))
+    await wait_for_gate(seed_gate(route))
     return await live_deliver(route, unit)
 
 
@@ -897,7 +907,17 @@ def start_topic_seeds():
             continue
         tasks.append(
             asyncio.create_task(
-                clear_then_seed(client, route, last, DATA_DIR, live_deliver, intake_pending, SEED_GATES[name])
+                clear_then_seed(
+                    client,
+                    route,
+                    last,
+                    DATA_DIR,
+                    live_deliver,
+                    intake_pending,
+                    SEED_GATES[name],
+                    clear=TOPIC_CLEARS.get(name, 1),
+                    message_map=message_map,
+                )
             )
         )
     return tasks

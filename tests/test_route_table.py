@@ -51,7 +51,6 @@ class TableTests(unittest.TestCase):
                 (VIP, 1364, route_table.MARKET_MAKERS, 28, 20),
                 (VIP, 10877, route_table.MARKET_MAKERS, 8, 20),
                 (VIP, 12161, route_table.MARKET_MAKERS, 24, 20),
-                (VIP, 10877, route_table.GROUP_5980, 2, 50),
                 (VIP, 1364, route_table.GROUP_5980, 4, 50),
                 (VIP, 12161, route_table.GROUP_5980, 6, 50),
             ),
@@ -69,10 +68,10 @@ class TableTests(unittest.TestCase):
                     [
                         "Solidus Channel To 5980 Topic8",
                         "Gotham FX To 5980 Topic6",
+                        "Relay10171 To 5980 Topic2",
                         "Owner VIP1364 To Partner28",
                         "Owner VIP10877 To Partner8",
                         "Owner VIP12161 To Partner24",
-                        "Owner VIP10877 To 5980 Topic2",
                         "Owner VIP1364 To 5980 Topic4",
                         "Owner VIP12161 To 5980 Topic6",
                     ],
@@ -119,7 +118,10 @@ class TableTests(unittest.TestCase):
         starts = [
             r["name"] for r in route_table.routes("MAIN") + route_table.routes("ALT") if r.get("from_start")
         ]
-        self.assertEqual(starts, ["Relay8323 To VIP12289", "NewAccount Topic5830 To Relay8323"])
+        self.assertEqual(
+            starts,
+            ["Relay8323 To VIP12289", "Relay10171 To 5980 Topic2", "NewAccount Topic5830 To Relay8323"],
+        )
         with self.assertRaises(KeyError):
             route_table.one("No Such Route")
 
@@ -130,6 +132,14 @@ class TableTests(unittest.TestCase):
         self.assertEqual(
             [r.name for r in route_table.TABLE if r.option("keep_links")], ["Solidus Channel To 5980 Topic8"]
         )
+
+    def test_market_slayers_reaches_5980_topic_2_through_malta_only(self):
+        (malta,) = route_table.routes("MALTA")
+        self.assertEqual((malta["source_chat"], malta["source_topic"]), (route_table.MARKET_SLAYERS, None))
+        self.assertEqual((malta["dest_chat"], malta["dest_topic"]), (RELAY, 10171))
+        self.assertEqual((malta["path"], malta["after_id"]), ("intake", 26059))
+        into = [r for r in route_table.TABLE if (r.dest_chat, r.dest_topic) == (route_table.GROUP_5980, 2)]
+        self.assertEqual([(r.worker, r.source_chat, r.source_topic) for r in into], [("MAIN", RELAY, 10171)])
 
     def test_gotham_and_the_elite_chain_feed_5980_topic_6(self):
         into = [r for r in route_table.TABLE if (r.dest_chat, r.dest_topic) == (route_table.GROUP_5980, 6)]
@@ -148,6 +158,7 @@ class TableTests(unittest.TestCase):
             (RouteSpec("ok", "MAIN", "intake", RELAY, 3, VIP, 1), "duplicate name"),
             (RouteSpec("y", "MAIN", "intake", RELAY, 2, VIP, 1364), "duplicate source/destination"),
             (RouteSpec("z", "MAIN", "intake", RELAY, 2, VIP, 5), "retired destination"),
+            (route_table.live("z", (RELAY, 3), (VIP, 1364), after_id=9), "after_id needs an extra account"),
             (RouteSpec("z", "MAIN", "intake", RELAY, 2530, VIP, 9), "retired source"),
             (RouteSpec("z", "MAIN", "intake", RELAY, 7250, VIP, 11), "relay 7250 may only feed VIP12161"),
             (RouteSpec("z", "ALT", "relay", -1001, None, VIP, 9), "ALT writes only into the relay group"),

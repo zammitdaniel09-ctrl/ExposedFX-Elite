@@ -14,6 +14,9 @@ on their next start. REMOVE A ROUTE: delete (or comment out) its line.
         post already in its source, oldest first, then continues live.
     keep_links=True on live(...): the link and @mention filter is off for this route
         (the owner's own channel, whose every post carries its t.me line).
+    worker="MALTA" on live(...): the route runs on that extra account (account_worker.py).
+    after_id=N on live(..., worker="MALTA"): a new route first sends every post after source
+        post N, however old, slowly and oldest first, then continues live.
     group_posts_only=True on relay(...): the source is a group chat; only posts its admins
         make as the group itself are copied, never its members' messages.
 
@@ -39,7 +42,8 @@ MARKET_MAKERS = -1003786932333
 SOLIDUS_CHANNEL = -1005611057340  # owner's Solidus signal channel (t.me/SolidusEngine)
 GOTHAM_FX = -1003087047858  # content-protected channel; owner has its permission to repost (15 Dec 2026)
 GROUP_5980 = -1005980569559  # owner's forum group, topics 2/4/6/8 (1 Dec 2026)
-WORKERS = {"MAIN": ("intake", "owner", "wholechat"), "ALT": ("relay",)}
+MARKET_SLAYERS = -1003838973021  # the VIP channel; KratosFX lost access 10 Dec 2026, MALTA can read it
+WORKERS = {"MAIN": ("intake", "owner", "wholechat"), "ALT": ("relay",), "MALTA": ("intake",)}
 
 # Never written to (or read from, for 2530) by any route.
 # VIP 7, 9 and 11 were deleted in Telegram; posts sent to a deleted topic land in General (1 Dec 2026).
@@ -98,8 +102,11 @@ def live(
     loop_guard: Optional[Tuple[int, ...]] = None,
     from_start: bool = False,
     keep_links: bool = False,
+    worker: str = "MAIN",
+    after_id: int = 0,
 ) -> RouteSpec:
-    """MAIN: copy new posts as they arrive. loop_guard: chats whose forwards are never copied back."""
+    """Copy new posts as they arrive (MAIN, or an extra account). loop_guard: chats whose
+    forwards are never copied back."""
     (source_chat, source_topic), (dest_chat, dest_topic) = source, dest
     options: List[Tuple[str, Any]] = [
         ("verify_title", False),
@@ -115,7 +122,9 @@ def live(
         options.append(("from_start", True))
     if keep_links:
         options.append(("keep_links", True))
-    return RouteSpec(name, "MAIN", "intake", source_chat, source_topic, dest_chat, dest_topic, tuple(options))
+    if after_id:
+        options.append(("after_id", int(after_id)))
+    return RouteSpec(name, worker, "intake", source_chat, source_topic, dest_chat, dest_topic, tuple(options))
 
 
 def history(name: str, source: Chat, dest: Chat, last: int = 20) -> RouteSpec:
@@ -154,7 +163,7 @@ TABLE: Tuple[RouteSpec, ...] = (
     live("VIP RELAY Topic2 To VIP1364", (RELAY, 2), (VIP, 1364)),
     # VIP EXTRA PARTNER 1. 16 Nov 2026: Market Slayers replaced relay 7248 here; the topic
     # was cleared and seeded with the last 50 posts once (worker_fixed.TOPIC_SEEDS).
-    live("Private Live 3838973021 To 10877", (-1003838973021, None), (VIP, 10877), loop_guard=(VIP,)),
+    live("Private Live 3838973021 To 10877", (MARKET_SLAYERS, None), (VIP, 10877), loop_guard=(VIP,)),
     live("Relay8323 To VIP12289", (RELAY, 8323), (VIP, 12289), from_start=True),  # EXTRA PARTNER [ 5 ]
     # 15 Dec 2026: the Solidus channel replaced VIP 12289 in 5980 topic 8 (PARTNER 4); the topic is
     # cleared and gets the channel's whole history once (worker_fixed.TOPIC_SEEDS), then live posts.
@@ -162,13 +171,24 @@ TABLE: Tuple[RouteSpec, ...] = (
     # 15 Dec 2026: 5980 topic 6 (PARTNER 3) is cleared and gets Gotham FX's last 50 posts once
     # (worker_fixed.TOPIC_SEEDS), then live posts. VIP 12161 (Elite Circle) feeds it too, live only.
     live("Gotham FX To 5980 Topic6", (GOTHAM_FX, None), (GROUP_5980, 6)),
+    # 16 Dec 2026: 5980 topic 2 (PARTNER 1) gets Market Slayers through MALTA and its own relay
+    # topic, in place of VIP 10877, which went quiet when KratosFX lost the channel. Source post
+    # 26059 (10 Dec, 01:41) was the last one topic 2 had.
+    live(
+        "Market Slayers To Relay10171",
+        (MARKET_SLAYERS, None),
+        (RELAY, 10171),
+        loop_guard=(VIP, RELAY),
+        worker="MALTA",
+        after_id=26059,
+    ),
+    live("Relay10171 To 5980 Topic2", (RELAY, 10171), (GROUP_5980, 2), from_start=True),
     # MAIN: live copies with a one-time history import
     history("Owner Relay7250 To VIP12161", (RELAY, 7250), (VIP, 12161), last=50),
     history("Owner VIP1364 To Partner28", (VIP, 1364), (MARKET_MAKERS, 28), last=20),
     history("Owner VIP10877 To Partner8", (VIP, 10877), (MARKET_MAKERS, 8), last=20),
     history("Owner VIP12161 To Partner24", (VIP, 12161), (MARKET_MAKERS, 24), last=20),
-    # 1 Dec 2026: three VIP partner topics into group 5980569559, last 50 each, then live.
-    history("Owner VIP10877 To 5980 Topic2", (VIP, 10877), (GROUP_5980, 2), last=50),
+    # 1 Dec 2026: VIP partner topics into group 5980569559, last 50 each, then live.
     history("Owner VIP1364 To 5980 Topic4", (VIP, 1364), (GROUP_5980, 4), last=50),
     history("Owner VIP12161 To 5980 Topic6", (VIP, 12161), (GROUP_5980, 6), last=50),
     # MAIN: whole-chat relay (its own module)
@@ -201,6 +221,7 @@ def validate(table: Tuple[RouteSpec, ...] = TABLE) -> Tuple[RouteSpec, ...]:
                 else ""
             ),
             "source and destination are the same" if source == dest else "",
+            "after_id needs an extra account" if spec.option("after_id") and spec.worker == "MAIN" else "",
             "destination topic required" if spec.dest_topic is None and spec.path != "wholechat" else "",
         ]
         problems = [p for p in problems if p]

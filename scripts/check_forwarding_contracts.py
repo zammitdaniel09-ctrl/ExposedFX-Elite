@@ -67,7 +67,7 @@ def check_routes():
     table = load_route_table()
     specs = table.TABLE
     relay, vip = table.RELAY, table.VIP
-    require({s.worker for s in specs} == {"MAIN", "ALT"}, "Route table must list both workers")
+    require({"MAIN", "ALT"} <= {s.worker for s in specs}, "Route table must list both workers")
     # The table's own guard must refuse every retired path.
     for source, dest in (
         ((relay, 2530), (vip, 9)),

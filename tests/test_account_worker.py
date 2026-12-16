@@ -5,7 +5,7 @@ import sys
 import tempfile
 import types
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -22,6 +22,9 @@ SOURCE, FORUM, DEST, TOPIC = -100111, -100222, -100333, 40
 WHOLE = dict(name="Whole", source_chat=SOURCE, source_topic=None, dest_chat=DEST, dest_topic=TOPIC)
 ONE_TOPIC = dict(name="One topic", source_chat=FORUM, source_topic=7, dest_chat=DEST, dest_topic=TOPIC)
 ME = SimpleNamespace(id=555)
+
+
+CATCH_UP = {**WHOLE, "after_id": 2}
 
 
 def reply_to(parent, top=None):
@@ -162,7 +165,6 @@ class AccountWorkerTests(unittest.IsolatedAsyncioTestCase):
             await self.worker().connect(ME.id)
 
     async def test_with_no_routes_it_only_stays_online(self):
-        self.assertEqual(route_table.routes("MALTA", "intake"), [], "no MALTA route yet")
         worker = self.worker()
         with self.assertLogs(account_worker.log, "WARNING") as logs:
             self.assertIs(await worker.connect(ME.id), ME)
@@ -203,6 +205,53 @@ class AccountWorkerTests(unittest.IsolatedAsyncioTestCase):
         again = await self.running(WHOLE)
         await self.arrive(again, SOURCE, self.telegram.chats[SOURCE][3])
         self.assertEqual(self.telegram.texts(), ["first", "posted while it was down"])
+
+    def days_old(self, *ids):
+        for mid in ids:
+            self.telegram.chats[SOURCE][mid] = old = post(mid, f"post {mid}", parent=3 if mid == 5 else None)
+            old.date -= timedelta(days=2)
+
+    async def settled(self, worker, count):
+        for _ in range(300):
+            if len(self.telegram.texts()) >= count and not worker.catch_up.running((SOURCE, None)):
+                break
+            await asyncio.sleep(0.01)
+
+    async def test_a_new_route_catches_up_after_the_given_post_then_drops_stale_posts_again(self):
+        self.days_old(1, 2, 3, 4, 5)
+        with patch.object(account_worker, "CATCH_UP_SECONDS", 0.01):
+            worker = await self.running(CATCH_UP)
+            await self.arrive(worker, SOURCE, post(6, "live"))
+            await self.settled(worker, 4)
+        self.assertEqual(self.telegram.texts(), ["post 3", "post 4", "post 5", "live"])
+        third, _, fifth, _ = sorted(self.telegram.chats[DEST])
+        self.assertEqual(self.telegram.chats[DEST][fifth].reply_to_msg_id, third)
+        self.days_old(7)
+        await self.arrive(worker, SOURCE, self.telegram.chats[SOURCE][7])
+        self.assertIn("post 7", self.telegram.texts(), "waited in the queue behind the catch-up")
+        entry = worker.catch_up.state[str((SOURCE, None))]
+        self.assertEqual((entry["after"], entry["until"]), (2, 5))
+        entry["done"] -= account_worker.STALE_SECONDS
+        self.days_old(8)
+        await self.arrive(worker, SOURCE, self.telegram.chats[SOURCE][8])
+        self.assertNotIn("post 8", self.telegram.texts(), "the usual 10-minute rule is back")
+
+    async def test_a_restart_in_the_middle_of_the_catch_up_carries_on_without_duplicates(self):
+        self.days_old(1, 2, 3, 4, 5)
+        with patch.object(account_worker, "CATCH_UP_SECONDS", 0.15):
+            worker = await self.running(CATCH_UP)
+            for _ in range(200):
+                if self.telegram.texts():
+                    break
+                await asyncio.sleep(0.01)
+            for task in worker.intake.tasks:
+                task.cancel()
+        self.assertEqual(self.telegram.texts(), ["post 3"])
+        with patch.object(account_worker, "CATCH_UP_SECONDS", 0):
+            again = await self.running(CATCH_UP)
+            await self.settled(again, 3)
+        self.assertEqual(self.telegram.texts(), ["post 3", "post 4", "post 5"])
+        self.assertFalse(again.catch_up.running((SOURCE, None)))
 
     async def test_only_the_routes_own_topic_is_copied(self):
         worker = await self.running(ONE_TOPIC)

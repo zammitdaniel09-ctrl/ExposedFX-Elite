@@ -9,14 +9,17 @@ is set by the service's variables, so another account is another service with th
     DATA_DIR                the volume: message map, checkpoints, stops
 
 Without a login it waits, and without routes it only keeps the account online and reads nothing.
+A route with after_id=N first catches up on every post after source post N (CatchUpIntake).
 New posts, filters, replies, retries, edits and deletions work as on MAIN (engine/).
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -32,8 +35,10 @@ from telegram_worker.engine.intake import (
     Checkpoints,
     Intake,
     first_start_checkpoint,
+    SourceKey,
     group_by_source,
     last_delivered,
+    newest_ids,
 )
 from telegram_worker.engine.mirror import Mirror, mapped_ids
 from telegram_worker.engine.model import Send
@@ -44,6 +49,8 @@ from telegram_worker.state_store import open_message_map, register_shutdown_hook
 log = logging.getLogger("imperium-account-worker")
 Route = Dict[str, Any]
 STALE_SECONDS = 600.0  # as on MAIN: a signal older than 10 minutes is reported, not sent
+CATCH_UP_SECONDS = 3.0  # between catch-up posts: a burst from a young account invites a limit
+CATCH_UP_FILE = "catch_up_v1.json"
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,58 @@ class Settings:
         )
 
 
+class CatchUp:
+    """Which sources are still sending the posts a new route missed (route option after_id).
+
+    `until` is the newest post when the route first started. Until it has been handled, and for
+    STALE_SECONDS after (posts made meanwhile waited in the queue), no post of that source is too
+    old to send. Saved on the volume, so a restart in the middle carries on."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.path = Path(data_dir) / CATCH_UP_FILE
+        self.state: Dict[str, Dict[str, Any]] = {}
+        if self.path.exists():
+            self.state = json.loads(self.path.read_text(encoding="utf-8"))
+
+    def _save(self) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.state), encoding="utf-8")
+        tmp.replace(self.path)
+
+    def start(self, source: SourceKey, after: int, until: int) -> None:
+        self.state[str(source)] = {"after": after, "until": until, "done": None}
+        self._save()
+        log.warning("[CATCH UP START] source=%s after=%s until=%s", source, after, until)
+
+    def running(self, source: SourceKey) -> bool:
+        entry = self.state.get(str(source))
+        return entry is not None and entry["done"] is None
+
+    def any_age(self, source: SourceKey) -> bool:
+        entry = self.state.get(str(source))
+        if entry is None:
+            return False
+        return entry["done"] is None or time.time() - float(entry["done"]) < STALE_SECONDS
+
+    def handled(self, source: SourceKey, newest_id: int) -> None:
+        if self.running(source) and newest_id >= self.state[str(source)]["until"]:
+            self.state[str(source)]["done"] = time.time()
+            self._save()
+            log.warning("[CATCH UP DONE] source=%s last=%s", source, newest_id)
+
+
+class CatchUpIntake(Intake):
+    catch_up: CatchUp
+
+    def _stale(self, source: SourceKey, unit: List[Any], age: Optional[float]) -> bool:
+        return not self.catch_up.any_age(source) and super()._stale(source, unit, age)
+
+    def settle(self, source: SourceKey, unit: Sequence[Any], ok: bool) -> None:
+        super().settle(source, unit, ok)
+        if ok:
+            self.catch_up.handled(source, max(int(m.id) for m in unit))
+
+
 class AccountWorker:
     """What the engine needs from a worker, for one account."""
 
@@ -94,7 +153,8 @@ class AccountWorker:
         self.mirror = Mirror(
             name, client, self.message_map, self._render, self._edit_blocked, save=self.save_map
         )
-        self.intake: Optional[Intake] = None
+        self.catch_up = CatchUp(self.DATA_DIR)
+        self.intake: Optional[CatchUpIntake] = None
         self.background: List[Any] = []
 
     # -- message map (the same keys as MAIN and ALT) ---------------------------
@@ -138,6 +198,9 @@ class AccountWorker:
 
     # -- delivery ----------------------------------------------------------------
     async def deliver(self, route: Route, unit: List[Any], reason: str) -> bool:
+        source = (int(route["source_chat"]), route["source_topic"])
+        if self.catch_up.running(source) and self.pending(route, unit):
+            await asyncio.sleep(CATCH_UP_SECONDS)
         return await self.engine.deliver(route, unit, live=True)
 
     def pending(self, route: Route, unit: List[Any]) -> bool:
@@ -145,6 +208,11 @@ class AccountWorker:
         return isinstance(plan, Send)
 
     async def _first_checkpoint(self, source: Tuple[int, Optional[int]], routes: List[Route]) -> int:
+        after = max(int(r.get("after_id") or 0) for r in routes)
+        if after:
+            newest = await newest_ids(self.client, source)
+            self.catch_up.start(source, after, max([after, *newest]))
+            return after
         known = [last_delivered(self.message_map, r) for r in routes]
         return await first_start_checkpoint(self.client, source, known)
 
@@ -203,7 +271,7 @@ class AccountWorker:
         chats = sorted({int(r["source_chat"]) for r in self.ROUTES})
         self.client.add_event_handler(self.on_edit, events.MessageEdited(chats=chats))
         self.client.add_event_handler(self.on_delete, events.MessageDeleted(chats=chats))
-        self.intake = Intake(
+        self.intake = CatchUpIntake(
             self.name,
             self.client,
             group_by_source(self.ROUTES),
@@ -214,6 +282,7 @@ class AccountWorker:
             pending=self.pending,
             stale_after=STALE_SECONDS,
         )
+        self.intake.catch_up = self.catch_up
         register_shutdown_hook(self.intake.drain)
         self.intake.start()
         self.background.append(asyncio.create_task(run_replay_audit(self, self.engine.planner)))

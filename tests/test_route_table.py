@@ -67,7 +67,7 @@ class TableTests(unittest.TestCase):
                     [r["name"] for r in importlib.reload(routes).ROUTES],
                     [
                         "Solidus Channel To 5980 Topic8",
-                        "Gotham FX To 5980 Topic6",
+                        "Gotham FX To 5980 Topic8",
                         "Relay10171 To 5980 Topic2",
                         "Owner VIP1364 To Partner28",
                         "Owner VIP10877 To Partner8",
@@ -125,10 +125,15 @@ class TableTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             route_table.one("No Such Route")
 
-    def test_only_the_solidus_channel_feeds_5980_topic_8_and_keeps_its_links(self):
+    def test_solidus_and_gotham_feed_5980_topic_8_and_only_solidus_keeps_its_links(self):
         into = [r for r in route_table.TABLE if (r.dest_chat, r.dest_topic) == (route_table.GROUP_5980, 8)]
-        self.assertEqual([r.name for r in into], ["Solidus Channel To 5980 Topic8"])
-        self.assertEqual((into[0].source_chat, into[0].source_topic), (route_table.SOLIDUS_CHANNEL, None))
+        self.assertEqual(
+            [(r.name, r.source_chat, r.source_topic, r.path) for r in into],
+            [
+                ("Solidus Channel To 5980 Topic8", route_table.SOLIDUS_CHANNEL, None, "intake"),
+                ("Gotham FX To 5980 Topic8", -1003087047858, None, "intake"),
+            ],
+        )
         self.assertEqual(
             [r.name for r in route_table.TABLE if r.option("keep_links")], ["Solidus Channel To 5980 Topic8"]
         )
@@ -141,15 +146,9 @@ class TableTests(unittest.TestCase):
         into = [r for r in route_table.TABLE if (r.dest_chat, r.dest_topic) == (route_table.GROUP_5980, 2)]
         self.assertEqual([(r.worker, r.source_chat, r.source_topic) for r in into], [("MAIN", RELAY, 10171)])
 
-    def test_gotham_and_the_elite_chain_feed_5980_topic_6(self):
+    def test_only_the_elite_chain_feeds_5980_topic_6(self):
         into = [r for r in route_table.TABLE if (r.dest_chat, r.dest_topic) == (route_table.GROUP_5980, 6)]
-        self.assertEqual(
-            [(r.name, r.source_chat, r.source_topic, r.path) for r in into],
-            [
-                ("Gotham FX To 5980 Topic6", -1003087047858, None, "intake"),
-                ("Owner VIP12161 To 5980 Topic6", VIP, 12161, "owner"),
-            ],
-        )
+        self.assertEqual([(r.name, r.source_topic) for r in into], [("Owner VIP12161 To 5980 Topic6", 12161)])
 
     def test_validate_refuses_mistakes(self):
         ok = RouteSpec("ok", "MAIN", "intake", RELAY, 2, VIP, 1364)

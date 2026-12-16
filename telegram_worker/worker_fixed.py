@@ -870,12 +870,7 @@ def intake_pending(route, unit):
 # once). Until the seed is done the intake holds that route's live posts.
 # 15 Dec 2026: 5980 topic 8 is cleared and gets the Solidus channel's whole history
 # (500 = everything the seed reads; the channel has about 90 posts), then live.
-# Same day: 5980 topic 6 is cleared and gets the last 50 Gotham FX posts, then live.
-TOPIC_SEEDS = {
-    "Private Live 3838973021 To 10877": 50,
-    "Solidus Channel To 5980 Topic8": 500,
-    "Gotham FX To 5980 Topic6": 50,
-}
+TOPIC_SEEDS = {"Private Live 3838973021 To 10877": 50, "Solidus Channel To 5980 Topic8": 500}
 SEED_GATES = {name: asyncio.Event() for name in TOPIC_SEEDS}
 
 

@@ -168,9 +168,9 @@ TABLE: Tuple[RouteSpec, ...] = (
     # 15 Dec 2026: the Solidus channel replaced VIP 12289 in 5980 topic 8 (PARTNER 4); the topic is
     # cleared and gets the channel's whole history once (worker_fixed.TOPIC_SEEDS), then live posts.
     live("Solidus Channel To 5980 Topic8", (SOLIDUS_CHANNEL, None), (GROUP_5980, 8), keep_links=True),
-    # 15 Dec 2026: 5980 topic 6 (PARTNER 3) is cleared and gets Gotham FX's last 50 posts once
-    # (worker_fixed.TOPIC_SEEDS), then live posts. VIP 12161 (Elite Circle) feeds it too, live only.
-    live("Gotham FX To 5980 Topic6", (GOTHAM_FX, None), (GROUP_5980, 6)),
+    # 16 Dec 2026: Gotham FX moved from 5980 topic 6 (PARTNER 3, which keeps Elite Circle through
+    # VIP 12161) to topic 8 (PARTNER 4), new posts only. The Solidus channel feeds topic 8 too.
+    live("Gotham FX To 5980 Topic8", (GOTHAM_FX, None), (GROUP_5980, 8)),
     # 16 Dec 2026: 5980 topic 2 (PARTNER 1) gets Market Slayers through MALTA and its own relay
     # topic, in place of VIP 10877, which went quiet when KratosFX lost the channel. Source post
     # 26059 (10 Dec, 01:41) was the last one topic 2 had.

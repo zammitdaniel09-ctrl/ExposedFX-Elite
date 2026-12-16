@@ -226,16 +226,11 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
             if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOPIC_SEEDS"
         )
         self.assertEqual(
-            seeds,
-            {
-                "Private Live 3838973021 To 10877": 50,
-                "Solidus Channel To 5980 Topic8": 500,
-                "Gotham FX To 5980 Topic6": 50,
-            },
+            seeds, {"Private Live 3838973021 To 10877": 50, "Solidus Channel To 5980 Topic8": 500}
         )
         # A seed clears its topic, so nothing else may feed it. One exception, the owner's choice of
-        # 15 Dec 2026: VIP 12161 also feeds 5980 topic 6 (its own import finished on 1 Dec, so live only).
-        also = {"Gotham FX To 5980 Topic6": ["Owner VIP12161 To 5980 Topic6"]}
+        # 16 Dec 2026: Gotham FX also feeds 5980 topic 8 (its seed finished on 15 Dec and never runs again).
+        also = {"Solidus Channel To 5980 Topic8": ["Gotham FX To 5980 Topic8"]}
         for name in seeds:
             spec = route_table.one(name)
             feeds = [r.name for r in route_table.TABLE if r.identity[2:] == spec.identity[2:]]

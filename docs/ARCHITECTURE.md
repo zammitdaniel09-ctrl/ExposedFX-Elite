@@ -84,7 +84,7 @@ replay audit apply automatically. **Remove a route:** delete its line.
 | owner routes | VIP 1364 / 12161 | group 5980569559 (S2MARKETS) topics 4 / 6 (last 50, then live) | copy |
 | engine intake | MALTA: Market Slayers VIP, through relay 10171 (since 16 Dec 2026, in place of VIP 10877) | group 5980569559 topic 2, PARTNER 1 | copy |
 | engine intake | Solidus channel (-1005611057340) | group 5980569559 topic 8, PARTNER 4 (cleared, whole history, then live; replaced VIP 12289 on 15 Dec 2026) | copy, links kept (`keep_links=True`) |
-| engine intake | Gotham FX (-1003087047858, content-protected: photos are re-uploaded) | group 5980569559 topic 6, PARTNER 3 (cleared, last 50, then live; VIP 12161 feeds it too) | copy |
+| engine intake | Gotham FX (-1003087047858, content-protected: photos are re-uploaded) | group 5980569559 topic 8, PARTNER 4, next to the Solidus channel (until 16 Dec 2026: topic 6) | copy |
 | `samgtrades_relay.py` | Signals \| SamGtrades | Exposed \| VIP | house library format; signals as one chart photo |
 
 Relay 7248 (Blackline B+SCALPING) still receives ALT's copies but feeds no VIP topic

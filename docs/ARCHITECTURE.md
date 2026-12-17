@@ -40,7 +40,7 @@ Settings → Source → branch `alt-worker`).
 
 ```
 providers ──ALT──▶ VIP RELAY GROUP (-1004367822325) ──MAIN──▶ live destinations
-                         topics 2, 115, 7248, 7250, 8323
+                         topics 2, 7250
 SamGtrades (-1004281603170) ──MAIN (whole chat, house format)──▶ Exposed | VIP
 Market Slayers VIP (-1003838973021) ──MAIN──▶ IMPERIUM FX VIP topics 9 and 10877
 ```
@@ -63,31 +63,27 @@ post (nothing old is sent, except `history`'s last N, or everything with
 be in both chats. Filters, formatting, replies, edits, restart recovery and the
 replay audit apply automatically. **Remove a route:** delete its line.
 
-### ALT routes (6)
+### ALT routes (2)
 | Route | Source | Relay topic |
 |---|---|---|
 | ALT RELAY 1 | Private Circle G Trades | 2 |
-| ARABIC VIP EN -> RELAY115 | T4T AE Scalping VIP (translated to English) | 115 |
-| NewAccount Topic5246 To Relay7248 | Blackline / 5246 | 7248 B+SCALPING |
-| NewAccount Topic5247 To Relay7250 | Blackline / 5247 | 7250 B+XAU |
-| Elite Circle To Relay7250 | Elite - Circle group (-1002691287413), only posts made as the group itself | 7250 B+XAU |
-| NewAccount Topic5830 To Relay8323 | Blackline / 5830 (whole history, then live) | 8323 |
+| Elite Circle To Relay7250 | Elite - Circle group (-1002691287413), only posts made as the group itself | 7250 |
+
+T4T and Blackline were removed on 17 Dec 2026 with the relay topics 106, 115, 508, 2530,
+2583, 2585, 7248 and 8323. Deleting a relay topic deletes the copies made from it (delete
+mirror), unless their message map rows are removed first.
 
 ### MAIN routes
 | Path | Source | Destination | Format |
 |---|---|---|---|
 | engine intake | relay 2 | VIP Extra Partner 2 (1364) | copy |
 | engine intake | Market Slayers VIP | VIP EXTRA PARTNER 1 (10877) (cleared, last 50, then live) | copy |
-| engine intake | relay 8323 | VIP EXTRA PARTNER [ 5 ] (12289) (whole history, then live) | copy |
 | owner routes (`owner_routes.py`) | relay 7250 | VIP EXTRA PARTNER [ 4 ] (12161) | copy |
 | owner routes | VIP 1364 / 10877 / 12161 | ᴍᴀʀᴋᴇᴛ ᴍᴀᴋᴇʀꜱ 28 / 8 / 24 | copy |
 | owner routes | VIP 1364 / 12161 | group 5980569559 (S2MARKETS) topics 4 / 6 (last 50, then live) | copy |
 | engine intake | MALTA: Market Slayers VIP, through relay 10171 (since 16 Dec 2026, in place of VIP 10877) | group 5980569559 topic 2, PARTNER 1 | copy |
 | engine intake | Gotham FX (-1003087047858, content-protected: photos are re-uploaded) | group 5980569559 topic 8, PARTNER 4 (since 16 Dec 2026, moved from topic 6; the Solidus channel fed it until 17 Dec) | copy |
 | `samgtrades_relay.py` | Signals \| SamGtrades | Exposed \| VIP | house library format; signals as one chart photo |
-
-Relay 7248 (Blackline B+SCALPING) still receives ALT's copies but feeds no VIP topic
-since 16 Nov 2026, when Market Slayers replaced it in 10877.
 
 Owner routes (`history(...)` lines) import their last N posts once, one route at a
 time in table order, while the routes already imported stay live; each route goes

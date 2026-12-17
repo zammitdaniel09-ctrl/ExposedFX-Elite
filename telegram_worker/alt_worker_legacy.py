@@ -794,7 +794,8 @@ async def main():
 
     try:
 
-        await preflight_arabic115_translation()
+        if any(alt_arabic115_route(route) for route in ROUTES):
+            await preflight_arabic115_translation()
 
     except Exception as exc:
 

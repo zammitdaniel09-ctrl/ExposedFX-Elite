@@ -152,18 +152,15 @@ def relay(
 TABLE: Tuple[RouteSpec, ...] = (
     # ALT: providers -> VIP RELAY GROUP topics
     relay("ALT RELAY 1", (-1003364661276, None), 2),  # Private Circle G Trades
-    relay("ARABIC VIP EN -> RELAY115", (-1002211486103, None), 115),  # T4T AE Scalping VIP, translated
-    relay("NewAccount Topic5246 To Relay7248", (-1004349952583, 5246), 7248),  # Blackline B+SCALPING
-    relay("NewAccount Topic5247 To Relay7250", (-1004349952583, 5247), 7250),  # Blackline B+XAU
+    # 17 Dec 2026: T4T (-1002211486103) and Blackline (-1004349952583) removed with their relay topics
+    # (115, 7248, 8323): nothing from them for days, and ALT is no longer in either chat.
     # 15 Dec 2026: Elite - Circle is a group chat, so only the posts made as the group itself.
     relay("Elite Circle To Relay7250", (-1002691287413, None), 7250, group_posts_only=True),
-    relay("NewAccount Topic5830 To Relay8323", (-1004349952583, 5830), 8323, from_start=True),  # Blackline
     # MAIN: live copies (relay topics and Market Slayers -> VIP)
     live("VIP RELAY Topic2 To VIP1364", (RELAY, 2), (VIP, 1364)),
     # VIP EXTRA PARTNER 1. 16 Nov 2026: Market Slayers replaced relay 7248 here; the topic
     # was cleared and seeded with the last 50 posts once (worker_fixed.TOPIC_SEEDS).
     live("Private Live 3838973021 To 10877", (MARKET_SLAYERS, None), (VIP, 10877), loop_guard=(VIP,)),
-    live("Relay8323 To VIP12289", (RELAY, 8323), (VIP, 12289), from_start=True),  # EXTRA PARTNER [ 5 ]
     # 16 Dec 2026: Gotham FX moved from 5980 topic 6 (PARTNER 3, which keeps Elite Circle through
     # VIP 12161) to topic 8 (PARTNER 4): cleared, its last 20 posts once (worker_fixed.TOPIC_SEEDS),
     # then live. 17 Dec 2026: the Solidus channel (-1005611057340) no longer goes to this group.

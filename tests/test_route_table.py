@@ -80,11 +80,11 @@ class TableTests(unittest.TestCase):
         finally:
             importlib.reload(routes)
 
-    def test_alt_routes_are_the_six_relay_feeds(self):
+    def test_alt_routes_are_the_two_relay_feeds(self):
         alt = route_table.routes("ALT")
-        self.assertEqual(len(alt), 6)
+        self.assertEqual(len(alt), 2)
         self.assertEqual({r["dest_chat"] for r in alt}, {RELAY})
-        self.assertEqual(sorted(r["dest_topic"] for r in alt), [2, 115, 7248, 7250, 7250, 8323])
+        self.assertEqual(sorted(r["dest_topic"] for r in alt), [2, 7250])
         self.assertEqual(
             set(alt[0]), {"name", "source_chat", "source_topic", "dest_chat", "dest_topic", "path"}
         )
@@ -113,14 +113,11 @@ class TableTests(unittest.TestCase):
 
     def test_side_routes_and_lookup(self):
         self.assertEqual(route_table.one("SamGtrades To Exposed VIP").source_chat, -1004281603170)
-        self.assertEqual(len(route_table.routes("MAIN")), 12)
+        self.assertEqual(len(route_table.routes("MAIN")), 11)
         starts = [
             r["name"] for r in route_table.routes("MAIN") + route_table.routes("ALT") if r.get("from_start")
         ]
-        self.assertEqual(
-            starts,
-            ["Relay8323 To VIP12289", "Relay10171 To 5980 Topic2", "NewAccount Topic5830 To Relay8323"],
-        )
+        self.assertEqual(starts, ["Relay10171 To 5980 Topic2"])
         with self.assertRaises(KeyError):
             route_table.one("No Such Route")
 

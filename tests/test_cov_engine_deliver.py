@@ -22,6 +22,7 @@ except ImportError:
 from telegram_worker import owner_forwarding_policy as policy
 from telegram_worker import reply_hardening, runtime_guard
 from telegram_worker.community_emoji_registry import CommunityEmojiRegistry
+from telegram_worker.engine import deliver as deliver_module
 from telegram_worker.engine.deliver import Deliverer, structure_problem
 from telegram_worker.engine.model import Route
 from telegram_worker.engine.plan import Planner
@@ -103,6 +104,12 @@ def wrong_text(client, kind, payload, kwargs):
 
 def nothing(client, kind, payload, kwargs):
     return None
+
+
+def in_topic(msg_id, topic, parent=None):
+    """A copy as Telegram returns it: in a forum topic, perhaps as a reply to another copy there."""
+    reply = SimpleNamespace(reply_to_msg_id=parent or topic, reply_to_top_id=topic if parent else None)
+    return SimpleNamespace(id=msg_id, reply_to=reply)
 
 
 class Client:
@@ -255,13 +262,73 @@ class DeliverContractTests(Harness):
             self.message_map[self.key(90)] = 7777
             return 7777
 
+        self.client.parents[7777] = in_topic(7777, 1364)
         with patch.object(reply_hardening, "ensure_reply_mapping", recovered), self.assertLogs(
             LOG, "WARNING"
         ):
             self.assertTrue(self.deliver([message(91, "TP1 hit", reply_to=90)]))
         self.assertEqual(seen, [(self.worker, 91, ROUTE["name"])])
         self.assertEqual(self.client.calls[0][3]["reply_to"], 7777)
-        self.assertEqual(self.client.reads, [], "copy routes never import a missed parent")
+        self.assertEqual(self.client.reads, [(VIP, 7777)], "copy routes never import a missed parent")
+
+
+class ReplyStaysInItsTopicTests(Harness):
+    """17 Dec 2026: a copy was deleted by hand, and Telegram put the replies to it in General."""
+
+    def reply(self, parent, unit=None):
+        self.message_map[self.key(90)] = 7777
+        if parent is not None:
+            self.client.parents[7777] = parent
+        with self.assertLogs(LOG, "WARNING") as logs:
+            self.assertTrue(self.deliver(unit or [message(91, "TP1 hit", reply_to=90)]))
+        return [call[3]["reply_to"] for call in self.client.calls], "\n".join(logs.output)
+
+    def test_a_copy_that_is_still_in_the_topic_is_replied_to(self):
+        sent, logs = self.reply(in_topic(7777, 1364))
+        self.assertEqual((sent, self.client.reads), ([7777], [(VIP, 7777)]))
+        self.assertNotIn("REPLY TARGET", logs)
+
+    def test_a_copy_that_is_itself_a_reply_in_the_topic_counts_as_in_it(self):
+        self.assertEqual(self.reply(in_topic(7777, 1364, parent=7000))[0], [7777])
+
+    def test_a_deleted_copy_sends_the_reply_to_the_topic_itself(self):
+        sent, logs = self.reply(None)
+        self.assertEqual(sent, [1364])
+        self.assertIn("[REPLY TARGET GONE]", logs)
+        self.assertEqual(self.message_map[self.key(91)], 9001)
+
+    def test_a_copy_that_sits_in_general_or_another_topic_is_not_replied_to(self):
+        general = SimpleNamespace(id=7777, reply_to=None)
+        for parent in (general, in_topic(7777, 12161)):
+            self.client.calls.clear()
+            self.message_map.clear()
+            self.assertEqual(self.reply(parent)[0], [1364])
+
+    def test_an_album_reply_is_checked_once(self):
+        unit = [message(i, "", media=True, grouped=5, reply_to=90) for i in (92, 93)]
+        self.assertEqual(self.reply(None, unit)[0], [1364])
+        self.assertEqual(self.client.reads, [(VIP, 7777)])
+
+    def test_no_answer_never_stops_or_delays_the_signal(self):
+        sent, logs = self.reply(RuntimeError("no network"))
+        self.assertEqual(sent, [7777])
+        self.assertIn("[REPLY TARGET UNCHECKED]", logs)
+
+        async def hangs(chat, ids):
+            await asyncio.sleep(60)
+
+        self.client.get_messages = hangs
+        self.client.calls.clear()
+        self.message_map.clear()
+        with patch.object(deliver_module, "PARENT_CHECK_SECONDS", 0.01):
+            sent, logs = self.reply(None)
+        self.assertEqual(sent, [7777])
+        self.assertIn("[REPLY TARGET UNCHECKED]", logs)
+
+    def test_a_post_that_is_no_reply_asks_telegram_nothing(self):
+        with self.assertLogs(LOG, "WARNING"):
+            self.assertTrue(self.deliver([message(5, "BUY NOW")]))
+        self.assertEqual(self.client.reads, [])
 
 
 class StructureRepairTests(Harness):

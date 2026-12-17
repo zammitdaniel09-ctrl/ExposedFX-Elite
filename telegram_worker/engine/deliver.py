@@ -7,6 +7,8 @@ Keeps every guarantee of the legacy copy pipeline it replaces:
 - flood waits are slept (capped) and transient network errors retried;
 - a media post that cannot be re-sent by reference is downloaded and
   re-uploaded once;
+- a reply whose parent copy is gone from the topic is posted in the topic itself:
+  Telegram accepts such a reply but puts it in the group's General;
 - a copy whose structure is wrong (missing media, wrong text) is deleted and
   re-sent once, and never mapped if still wrong; albums must arrive whole;
 - source -> destination ids go into the worker's message map, so replies,
@@ -36,8 +38,10 @@ from .plan import Planner
 from .render import Rendered
 from .replies import reply_parent_ids, reply_target
 from .rules import is_real_media, text_of, wants_preview
+from .topic_reset import topic_of
 
 log = logging.getLogger("imperium-worker")
+PARENT_CHECK_SECONDS = 3.0  # a signal never waits longer than this for the check of its reply parent
 TRANSIENT = (
     "timeout",
     "timed out",
@@ -271,7 +275,41 @@ class Deliverer:
         )
         return dest_id
 
+    async def _keep_in_topic(self, route: Route, unit: Sequence, plan: Send) -> Send:
+        """The plan, aimed at the topic itself when the copy it replies to is no longer in it.
+
+        Without an answer from Telegram the reply stays as planned: the parent nearly always exists."""
+        if plan.reply_to == route.dest_topic:
+            return plan
+        try:
+            parent = await asyncio.wait_for(
+                self.client.get_messages(route.dest_chat, ids=plan.reply_to), PARENT_CHECK_SECONDS
+            )
+        except Exception as exc:
+            log.warning(
+                "[REPLY TARGET UNCHECKED] route=%s source_msg=%s parent=%s %s engine=True",
+                route.name,
+                unit[0].id,
+                plan.reply_to,
+                type(exc).__name__,
+            )
+            return plan
+        if parent is not None and topic_of(parent) == route.dest_topic:
+            return plan
+        return self._topic_root(route, unit, plan)
+
+    @staticmethod
+    def _topic_root(route: Route, unit: Sequence, plan: Send) -> Send:
+        log.warning(
+            "[REPLY TARGET GONE] route=%s source_msg=%s parent=%s fallback=topic_root engine=True",
+            route.name,
+            unit[0].id,
+            plan.reply_to,
+        )
+        return Send(**{**plan.__dict__, "reply_to": route.dest_topic})
+
     async def send(self, legacy_route: Dict, route: Route, unit: Sequence, plan: Send) -> Any:
+        plan = await self._keep_in_topic(route, unit, plan)
         last_exc = None
         attempt = 0
         while attempt < self.attempts:
@@ -301,13 +339,7 @@ class Deliverer:
                 if plan.reply_to != route.dest_topic and reply_target_gone(exc):
                     # The mapped parent was deleted in the destination: post in
                     # the topic instead of failing this post forever (as ALT does).
-                    log.warning(
-                        "[REPLY TARGET GONE] route=%s source_msg=%s parent=%s fallback=topic_root engine=True",
-                        route.name,
-                        unit[0].id,
-                        plan.reply_to,
-                    )
-                    plan = Send(**{**plan.__dict__, "reply_to": route.dest_topic})
+                    plan = self._topic_root(route, unit, plan)
                     attempt -= 1  # the fallback is not a retry
                     continue
                 if attempt < self.attempts and is_transient(exc):

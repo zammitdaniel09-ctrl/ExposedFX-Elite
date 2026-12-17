@@ -100,6 +100,10 @@ that was cleared before, give the route the next number in `TOPIC_CLEARS`. The r
 deletions never reach the delete mirror, so copies made from the cleared topic
 (for example Market Makers 8 from 10877) are kept.
 
+**Replies stay in their topic (17 Dec 2026):** before a reply is sent, the engine checks that the
+copy it answers is still in the destination topic. If it was deleted there, the post goes to the
+topic itself (`[REPLY TARGET GONE]`); Telegram would accept the reply and put it in General.
+
 Formatters: `samgtrades_house_formatter.py` (Exposed | VIP), `imperium_vip_*` (VIP 7).
 Exposed | VIP signal photo (11 Dec 2026): each new SamGtrades signal is sent as one photo, the
 blue/white Exposed chart of the order (`vip_signal_chart.py`, candles from TradingView's public

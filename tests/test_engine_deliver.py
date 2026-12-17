@@ -344,6 +344,8 @@ class DelivererTests(unittest.TestCase):
         reply.reply_to_msg_id = 40
 
         async def get_messages(chat, ids):
+            if chat == VIP:  # the copy just sent, in its topic
+                return SimpleNamespace(id=ids, reply_to=SimpleNamespace(reply_to_msg_id=7))
             return parent if ids == 40 else None
 
         async def no_mapping(*args, **kwargs):

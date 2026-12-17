@@ -23,6 +23,7 @@ VIP_RELAYS = [
     "SamGtrades To Relay10390",
     "Exclusive Market Wizards To Relay10391",
     "Exclusive Zones To Relay10392",
+    "ELX Premium To Relay10479",
 ]
 
 
@@ -105,9 +106,9 @@ class TableTests(unittest.TestCase):
         specs = [route_table.one(name) for name in VIP_RELAYS]
         specs += [s for s in route_table.TABLE if s.worker == "ALT" and s.option("after_id")]
         topics = [s.dest_topic for s in specs]
-        self.assertEqual(sorted(topics), list(range(10385, 10400)), "one topic each, none shared")
+        self.assertEqual(sorted(topics), [*range(10385, 10400), 10479], "one topic each, none shared")
         self.assertEqual({s.dest_chat for s in specs}, {RELAY})
-        self.assertEqual(len({(s.source_chat, s.source_topic) for s in specs}), 15)
+        self.assertEqual(len({(s.source_chat, s.source_topic) for s in specs}), 16)
         read = {s.source_topic for s in route_table.TABLE if s.source_chat == RELAY}
         self.assertEqual(read & set(topics), set(), "read by the owner's accounts, copied nowhere else")
         inner = route_table.one("Inner Circle To Relay10388").as_dict()
@@ -137,7 +138,7 @@ class TableTests(unittest.TestCase):
 
     def test_side_routes_and_lookup(self):
         self.assertEqual(route_table.one("SamGtrades To Exposed VIP").source_chat, -1004281603170)
-        self.assertEqual(len(route_table.routes("MAIN")), 19)
+        self.assertEqual(len(route_table.routes("MAIN")), 20)
         starts = [
             r["name"] for r in route_table.routes("MAIN") + route_table.routes("ALT") if r.get("from_start")
         ]

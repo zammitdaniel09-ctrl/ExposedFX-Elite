@@ -197,6 +197,8 @@ TABLE: Tuple[RouteSpec, ...] = (
     live("SamGtrades To Relay10390", (-1004281603170, None), (RELAY, 10390)),
     live("Exclusive Market Wizards To Relay10391", (EXCLUSIVE_ROOM, 3060), (RELAY, 10391)),
     live("Exclusive Zones To Relay10392", (EXCLUSIVE_ROOM, 4368), (RELAY, 10392)),
+    # Content-protected channel; the owner has its permission to copy it (17 Dec 2026).
+    live("ELX Premium To Relay10479", (-1003393003521, None), (RELAY, 10479)),
     # 16 Dec 2026: 5980 topic 2 (PARTNER 1) gets Market Slayers through MALTA and its own relay
     # topic, in place of VIP 10877, which went quiet when KratosFX lost the channel. Source post
     # 26059 (10 Dec, 01:41) was the last one topic 2 had.

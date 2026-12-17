@@ -289,9 +289,9 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
         relays = {
             r.name: 5
             for r in route_table.TABLE
-            if r.worker == "MAIN" and 10385 <= (r.dest_topic or 0) <= 10392
+            if r.worker == "MAIN" and r.dest_topic in (*range(10385, 10393), 10479)
         }
-        self.assertEqual(len(relays), 8)
+        self.assertEqual(len(relays), 9)
         self.assertEqual(
             seeds, {"Private Live 3838973021 To 10877": 50, "Gotham FX To 5980 Topic8": 20, **relays}
         )

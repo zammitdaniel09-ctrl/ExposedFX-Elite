@@ -881,6 +881,7 @@ TOPIC_SEEDS = {
     "SamGtrades To Relay10390": 5,
     "Exclusive Market Wizards To Relay10391": 5,
     "Exclusive Zones To Relay10392": 5,
+    "ELX Premium To Relay10479": 5,
 }
 # Which clear of its topic a seed needs, when not the first: topic 8 was cleared on 15 Dec 2026 too.
 TOPIC_CLEARS = {"Gotham FX To 5980 Topic8": 2}

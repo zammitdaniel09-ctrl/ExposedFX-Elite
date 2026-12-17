@@ -72,7 +72,8 @@ replay audit apply automatically. **Remove a route:** delete its line.
 | December ... To Relay10398, 10399 | December VIP Signals forum (-1004307175043), topics 4 and 2; a new group every month | 10398, 10399 |
 
 **One relay topic per VIP signal group (17 Dec 2026):** every relay topic has the exact name of its
-source and is read by the owner's own accounts. Topics 10385 to 10399 feed nothing else yet.
+source and is read by the owner's own accounts. Topics 10385 to 10399 and 10479 feed
+nothing else yet.
 
 T4T and Blackline were removed on 17 Dec 2026 with the relay topics 106, 115, 508, 2530,
 2583, 2585, 7248 and 8323. Deleting a relay topic deletes the copies made from it (delete
@@ -89,6 +90,7 @@ mirror), unless their message map rows are removed first.
 | engine intake | MALTA: Market Slayers VIP, through relay 10171 (since 16 Dec 2026, in place of VIP 10877) | group 5980569559 topic 2, PARTNER 1 | copy |
 | engine intake | Gotham FX (-1003087047858, content-protected: photos are re-uploaded) | group 5980569559 topic 8, PARTNER 4 (since 16 Dec 2026, moved from topic 6; the Solidus channel fed it until 17 Dec) | copy |
 | engine intake | Manjox, Bolzegha, XAUFX Premium, Inner Circle (group posts only), Gotham FX, SamGtrades, Exclusive Room+ topics 3060 and 4368 | relay 10385 to 10392, in that order (last 5, then live) | copy |
+| engine intake | ELX Premium (-1003393003521, content-protected: photos are re-uploaded) | relay 10479 (last 5, then live) | copy |
 | `samgtrades_relay.py` | Signals \| SamGtrades | Exposed \| VIP | house library format; signals as one chart photo |
 
 Owner routes (`history(...)` lines) import their last N posts once, one route at a

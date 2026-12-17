@@ -39,7 +39,6 @@ from typing import Any, Dict, List, Optional, Tuple
 RELAY = -1004367822325  # VIP RELAY GROUP
 VIP = -1003726286301  # IMPERIUM FX VIP
 MARKET_MAKERS = -1003786932333
-SOLIDUS_CHANNEL = -1005611057340  # owner's Solidus signal channel (t.me/SolidusEngine)
 GOTHAM_FX = -1003087047858  # content-protected channel; owner has its permission to repost (15 Dec 2026)
 GROUP_5980 = -1005980569559  # owner's forum group, topics 2/4/6/8 (1 Dec 2026)
 MARKET_SLAYERS = -1003838973021  # the VIP channel; KratosFX lost access 10 Dec 2026, MALTA can read it
@@ -165,11 +164,9 @@ TABLE: Tuple[RouteSpec, ...] = (
     # was cleared and seeded with the last 50 posts once (worker_fixed.TOPIC_SEEDS).
     live("Private Live 3838973021 To 10877", (MARKET_SLAYERS, None), (VIP, 10877), loop_guard=(VIP,)),
     live("Relay8323 To VIP12289", (RELAY, 8323), (VIP, 12289), from_start=True),  # EXTRA PARTNER [ 5 ]
-    # 15 Dec 2026: the Solidus channel replaced VIP 12289 in 5980 topic 8 (PARTNER 4), live posts.
-    live("Solidus Channel To 5980 Topic8", (SOLIDUS_CHANNEL, None), (GROUP_5980, 8), keep_links=True),
     # 16 Dec 2026: Gotham FX moved from 5980 topic 6 (PARTNER 3, which keeps Elite Circle through
     # VIP 12161) to topic 8 (PARTNER 4): cleared, its last 20 posts once (worker_fixed.TOPIC_SEEDS),
-    # then live. The Solidus channel feeds topic 8 too.
+    # then live. 17 Dec 2026: the Solidus channel (-1005611057340) no longer goes to this group.
     live("Gotham FX To 5980 Topic8", (GOTHAM_FX, None), (GROUP_5980, 8)),
     # 16 Dec 2026: 5980 topic 2 (PARTNER 1) gets Market Slayers through MALTA and its own relay
     # topic, in place of VIP 10877, which went quiet when KratosFX lost the channel. Source post

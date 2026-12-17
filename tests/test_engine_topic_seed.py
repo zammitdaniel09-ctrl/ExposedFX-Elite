@@ -288,13 +288,11 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(seeds, {"Private Live 3838973021 To 10877": 50, "Gotham FX To 5980 Topic8": 20})
         self.assertIn('TOPIC_CLEARS = {"Gotham FX To 5980 Topic8": 2}', source)
-        # A seed clears its topic, so nothing else should feed it. One exception: the Solidus channel
-        # also feeds 5980 topic 8; its posts wait for the seed too (seed_gate).
-        also = {"Gotham FX To 5980 Topic8": ["Solidus Channel To 5980 Topic8"]}
+        # A seed clears its topic, so nothing else may feed it.
         for name in seeds:
             spec = route_table.one(name)
             feeds = [r.name for r in route_table.TABLE if r.identity[2:] == spec.identity[2:]]
-            self.assertEqual(feeds, [*also.get(name, []), name])
+            self.assertEqual(feeds, [name])
         self.assertIn("owner_module.TOPIC_SEED_TASKS = start_topic_seeds()", source)
 
     async def test_start_topic_seeds_starts_the_seed_or_opens_the_gate(self):

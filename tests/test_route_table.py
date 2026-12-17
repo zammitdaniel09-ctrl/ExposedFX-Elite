@@ -66,7 +66,6 @@ class TableTests(unittest.TestCase):
                 self.assertEqual(
                     [r["name"] for r in importlib.reload(routes).ROUTES],
                     [
-                        "Solidus Channel To 5980 Topic8",
                         "Gotham FX To 5980 Topic8",
                         "Relay10171 To 5980 Topic2",
                         "Owner VIP1364 To Partner28",
@@ -114,7 +113,7 @@ class TableTests(unittest.TestCase):
 
     def test_side_routes_and_lookup(self):
         self.assertEqual(route_table.one("SamGtrades To Exposed VIP").source_chat, -1004281603170)
-        self.assertEqual(len(route_table.routes("MAIN")), 13)
+        self.assertEqual(len(route_table.routes("MAIN")), 12)
         starts = [
             r["name"] for r in route_table.routes("MAIN") + route_table.routes("ALT") if r.get("from_start")
         ]
@@ -125,18 +124,14 @@ class TableTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             route_table.one("No Such Route")
 
-    def test_solidus_and_gotham_feed_5980_topic_8_and_only_solidus_keeps_its_links(self):
+    def test_only_gotham_feeds_5980_topic_8_and_solidus_goes_nowhere(self):
         into = [r for r in route_table.TABLE if (r.dest_chat, r.dest_topic) == (route_table.GROUP_5980, 8)]
         self.assertEqual(
             [(r.name, r.source_chat, r.source_topic, r.path) for r in into],
-            [
-                ("Solidus Channel To 5980 Topic8", route_table.SOLIDUS_CHANNEL, None, "intake"),
-                ("Gotham FX To 5980 Topic8", -1003087047858, None, "intake"),
-            ],
+            [("Gotham FX To 5980 Topic8", -1003087047858, None, "intake")],
         )
-        self.assertEqual(
-            [r.name for r in route_table.TABLE if r.option("keep_links")], ["Solidus Channel To 5980 Topic8"]
-        )
+        self.assertNotIn(-1005611057340, [r.source_chat for r in route_table.TABLE])
+        self.assertEqual([r.name for r in route_table.TABLE if r.option("keep_links")], [])
 
     def test_market_slayers_reaches_5980_topic_2_through_malta_only(self):
         (malta,) = route_table.routes("MALTA")

@@ -1,4 +1,5 @@
-"""Solidus channel -> 5980 topic 8 (15 Dec 2026): links kept, whole history once, then live.
+"""A channel route that keeps its links and is seeded with its whole history once, then live. Its
+example is the Solidus channel -> 5980 topic 8 route (15 to 17 Dec 2026, no longer in the table).
 
 Runs the real planner, rules, deliverer and topic seed against a fake Telegram client."""
 
@@ -24,7 +25,9 @@ from telegram_worker.engine.mirror import Mirror
 from telegram_worker.engine.model import Send, Skip
 from telegram_worker.engine.runtime import DeliveryEngine, engine_route
 
-ROUTE = route_table.one("Solidus Channel To 5980 Topic8").as_dict()
+ROUTE = route_table.live(
+    "Solidus Channel To 5980 Topic8", (-1005611057340, None), (route_table.GROUP_5980, 8), keep_links=True
+).as_dict()
 SLAYERS = route_table.one("Private Live 3838973021 To 10877").as_dict()
 SOURCE, GROUP, TOPIC = ROUTE["source_chat"], ROUTE["dest_chat"], ROUTE["dest_topic"]
 TREE = ast.parse((ROOT / "telegram_worker/worker_fixed.py").read_text(encoding="utf-8"))

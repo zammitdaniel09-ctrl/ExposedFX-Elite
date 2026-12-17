@@ -698,7 +698,9 @@ def start_engine_intake():
 
     async def first_checkpoint(source, routes):
         # First start on the intake: continue from the old per-route checkpoints.
-        return await first_start_checkpoint(client, source, [checkpoint(r) for r in routes])
+        # A new route with after_id=N starts right after source post N.
+        known = [checkpoint(r) or int(r.get("after_id") or 0) for r in routes]
+        return await first_start_checkpoint(client, source, known)
 
     INTAKE = Intake(
         "ALT",

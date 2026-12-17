@@ -50,7 +50,18 @@ class AltBackendFixTests(unittest.IsolatedAsyncioTestCase):
 
     def test_intake_continues_from_the_route_checkpoints(self):
         source = " ".join((ROOT / "telegram_worker/alt_worker_legacy.py").read_text(encoding="utf-8").split())
-        self.assertIn("first_start_checkpoint(client, source, [checkpoint(r) for r in routes])", source)
+        self.assertIn('known = [checkpoint(r) or int(r.get("after_id") or 0) for r in routes]', source)
+        self.assertIn("return await first_start_checkpoint(client, source, known)", source)
+
+    async def test_a_new_route_with_after_id_starts_right_after_that_post(self):
+        from telegram_worker.engine.intake import first_start_checkpoint
+
+        class Source:
+            async def get_messages(self, chat, limit, reply_to):
+                return [SimpleNamespace(id=i) for i in range(90, 100)]
+
+        self.assertEqual(await first_start_checkpoint(Source(), (-5, 6), [94]), 94, "95 to 99 are sent")
+        self.assertEqual(await first_start_checkpoint(Source(), (-5, 6), [0]), 99, "without it: none")
 
     async def test_copies_wait_for_dialogs_then_proceed(self):
         ready = asyncio.Event()

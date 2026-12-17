@@ -14,6 +14,17 @@ package.__path__ = [str(ROOT / "telegram_worker")]
 from telegram_worker import route_table
 from telegram_worker.route_table import RELAY, VIP, RouteSpec
 
+VIP_RELAYS = [
+    "Manjox To Relay10385",
+    "Bolzegha To Relay10386",
+    "XAUFX Premium To Relay10387",
+    "Inner Circle To Relay10388",
+    "Gotham FX To Relay10389",
+    "SamGtrades To Relay10390",
+    "Exclusive Market Wizards To Relay10391",
+    "Exclusive Zones To Relay10392",
+]
+
 
 class TableTests(unittest.TestCase):
     def test_main_routes_are_the_live_and_history_lines(self):
@@ -67,6 +78,7 @@ class TableTests(unittest.TestCase):
                     [r["name"] for r in importlib.reload(routes).ROUTES],
                     [
                         "Gotham FX To 5980 Topic8",
+                        *VIP_RELAYS,
                         "Relay10171 To 5980 Topic2",
                         "Owner VIP1364 To Partner28",
                         "Owner VIP10877 To Partner8",
@@ -80,14 +92,26 @@ class TableTests(unittest.TestCase):
         finally:
             importlib.reload(routes)
 
-    def test_alt_routes_are_the_two_relay_feeds(self):
+    def test_alt_routes_all_write_to_the_relay_group(self):
         alt = route_table.routes("ALT")
-        self.assertEqual(len(alt), 2)
+        self.assertEqual(len(alt), 9)
         self.assertEqual({r["dest_chat"] for r in alt}, {RELAY})
-        self.assertEqual(sorted(r["dest_topic"] for r in alt), [2, 7250])
+        self.assertEqual(sorted(r["dest_topic"] for r in alt), [2, 7250, *range(10393, 10400)])
         self.assertEqual(
             set(alt[0]), {"name", "source_chat", "source_topic", "dest_chat", "dest_topic", "path"}
         )
+
+    def test_each_vip_group_has_its_own_relay_topic_that_feeds_nothing(self):
+        specs = [route_table.one(name) for name in VIP_RELAYS]
+        specs += [s for s in route_table.TABLE if s.worker == "ALT" and s.option("after_id")]
+        topics = [s.dest_topic for s in specs]
+        self.assertEqual(sorted(topics), list(range(10385, 10400)), "one topic each, none shared")
+        self.assertEqual({s.dest_chat for s in specs}, {RELAY})
+        self.assertEqual(len({(s.source_chat, s.source_topic) for s in specs}), 15)
+        read = {s.source_topic for s in route_table.TABLE if s.source_chat == RELAY}
+        self.assertEqual(read & set(topics), set(), "read by the owner's accounts, copied nowhere else")
+        inner = route_table.one("Inner Circle To Relay10388").as_dict()
+        self.assertIs(inner["group_posts_only"], True, "its members can write in the group")
 
     def test_elite_circle_copies_only_what_the_group_itself_posts(self):
         from telegram_worker.engine.model import Route
@@ -113,7 +137,7 @@ class TableTests(unittest.TestCase):
 
     def test_side_routes_and_lookup(self):
         self.assertEqual(route_table.one("SamGtrades To Exposed VIP").source_chat, -1004281603170)
-        self.assertEqual(len(route_table.routes("MAIN")), 11)
+        self.assertEqual(len(route_table.routes("MAIN")), 19)
         starts = [
             r["name"] for r in route_table.routes("MAIN") + route_table.routes("ALT") if r.get("from_start")
         ]

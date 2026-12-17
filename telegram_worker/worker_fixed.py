@@ -869,7 +869,19 @@ def intake_pending(route, unit):
 # Market Slayers posts, then Market Slayers live (engine/topic_seed.py, runs
 # once). Until the seed is done the intake holds that route's live posts.
 # 16 Dec 2026: 5980 topic 8 (PARTNER 4) is cleared and gets the last 20 Gotham FX posts, then live.
-TOPIC_SEEDS = {"Private Live 3838973021 To 10877": 50, "Gotham FX To 5980 Topic8": 20}
+# 17 Dec 2026: the new relay topics (empty) get the last 5 posts of their VIP group, then live.
+TOPIC_SEEDS = {
+    "Private Live 3838973021 To 10877": 50,
+    "Gotham FX To 5980 Topic8": 20,
+    "Manjox To Relay10385": 5,
+    "Bolzegha To Relay10386": 5,
+    "XAUFX Premium To Relay10387": 5,
+    "Inner Circle To Relay10388": 5,
+    "Gotham FX To Relay10389": 5,
+    "SamGtrades To Relay10390": 5,
+    "Exclusive Market Wizards To Relay10391": 5,
+    "Exclusive Zones To Relay10392": 5,
+}
 # Which clear of its topic a seed needs, when not the first: topic 8 was cleared on 15 Dec 2026 too.
 TOPIC_CLEARS = {"Gotham FX To 5980 Topic8": 2}
 SEED_GATES = {name: asyncio.Event() for name in TOPIC_SEEDS}
@@ -897,30 +909,32 @@ async def intake_deliver(route, unit, reason):
 
 
 def start_topic_seeds():
+    """One seed at a time: several at once would be a burst of sends from one account."""
     from telegram_worker.engine.topic_seed import clear_then_seed
 
-    tasks = []
+    seeds = []
     for name, last in TOPIC_SEEDS.items():
         route = next((r for r in fast_vip_routes() if r.get("name") == name), None)
         if route is None:  # route paused or removed: nothing to seed, never hold anything
             SEED_GATES[name].set()
             continue
-        tasks.append(
-            asyncio.create_task(
-                clear_then_seed(
-                    client,
-                    route,
-                    last,
-                    DATA_DIR,
-                    live_deliver,
-                    intake_pending,
-                    SEED_GATES[name],
-                    clear=TOPIC_CLEARS.get(name, 1),
-                    message_map=message_map,
-                )
+        seeds.append((route, last, SEED_GATES[name], TOPIC_CLEARS.get(name, 1)))
+
+    async def run():
+        for route, last, gate, clear in seeds:
+            await clear_then_seed(
+                client,
+                route,
+                last,
+                DATA_DIR,
+                live_deliver,
+                intake_pending,
+                gate,
+                clear=clear,
+                message_map=message_map,
             )
-        )
-    return tasks
+
+    return [asyncio.create_task(run())] if seeds else []
 
 
 async def clear_general_topic_once():

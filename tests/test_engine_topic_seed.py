@@ -286,7 +286,15 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
             for n in TREE.body
             if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "TOPIC_SEEDS"
         )
-        self.assertEqual(seeds, {"Private Live 3838973021 To 10877": 50, "Gotham FX To 5980 Topic8": 20})
+        relays = {
+            r.name: 5
+            for r in route_table.TABLE
+            if r.worker == "MAIN" and 10385 <= (r.dest_topic or 0) <= 10392
+        }
+        self.assertEqual(len(relays), 8)
+        self.assertEqual(
+            seeds, {"Private Live 3838973021 To 10877": 50, "Gotham FX To 5980 Topic8": 20, **relays}
+        )
         self.assertIn('TOPIC_CLEARS = {"Gotham FX To 5980 Topic8": 2}', source)
         # A seed clears its topic, so nothing else may feed it.
         for name in seeds:
@@ -330,6 +338,38 @@ class WorkerWiringTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(gate.is_set(), "no route: nothing is ever held")
         finally:
             topic_seed.clear_then_seed = original
+
+    async def test_seeds_run_one_after_another(self):
+        log = []
+
+        async def fake_clear_then_seed(client, route, last, data, deliver, pending, gate, **options):
+            log.append(("start", route["name"]))
+            await asyncio.sleep(0)
+            log.append(("end", route["name"]))
+            gate.set()
+
+        names = ["One", "Two", "Three"]
+        gates = {name: asyncio.Event() for name in names}
+        ns = worker_functions(
+            "start_topic_seeds",
+            TOPIC_SEEDS=dict.fromkeys(names, 5),
+            TOPIC_CLEARS={},
+            message_map={},
+            SEED_GATES=gates,
+            fast_vip_routes=lambda: [{"name": name} for name in names],
+            client=None,
+            DATA_DIR="data",
+            live_deliver=None,
+            intake_pending=None,
+        )
+        original = topic_seed.clear_then_seed
+        topic_seed.clear_then_seed = fake_clear_then_seed
+        try:
+            await asyncio.gather(*ns["start_topic_seeds"]())
+        finally:
+            topic_seed.clear_then_seed = original
+        self.assertEqual(log, [(step, name) for name in names for step in ("start", "end")])
+        self.assertTrue(all(gate.is_set() for gate in gates.values()))
 
     async def test_only_routes_into_the_seeded_topic_wait_for_the_gate(self):
         sent = []
